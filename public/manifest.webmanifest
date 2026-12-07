@@ -1,0 +1,49 @@
+{
+  "name": "L'Appli Familiale",
+  "short_name": "Appli Famille",
+  "description": "Planning repas ludique, responsabilités maison, courses, chantier et capture vocale express.",
+  "start_url": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#FAF7F2",
+  "theme_color": "#3F6255",
+  "lang": "fr",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ],
+  "share_target": {
+    "action": "./",
+    "method": "GET",
+    "params": {
+      "title": "share_title",
+      "text": "share_text",
+      "url": "share_url"
+    }
+  },
+  "shortcuts": [
+    {
+      "name": "🎙️ Capture Express (Tout dicter)",
+      "short_name": "Dicter",
+      "description": "Dicter un film, livre, facture, course, sortie, RDV, pépite, recette ou tâche chantier",
+      "url": "./?action=quick-capture",
+      "icons": [{ "src": "./icon.svg", "sizes": "any" }]
+    },
+    {
+      "name": "🏗️ Chantier Maison",
+      "short_name": "Chantier",
+      "url": "./?tab=wishlist&sub=chantier",
+      "icons": [{ "src": "./icon.svg", "sizes": "any" }]
+    },
+    {
+      "name": "🛒 Liste de courses",
+      "short_name": "Courses",
+      "url": "./?tab=shopping",
+      "icons": [{ "src": "./icon.svg", "sizes": "any" }]
+    }
+  ]
+}
