@@ -1,4 +1,4 @@
-const CACHE_NAME = 'appli-familiale-v20';
+const CACHE_NAME = 'appli-familiale-v22';
 const CORE_ASSETS = ['./', './index.html', './icon.svg', './manifest.webmanifest'];
 
 self.addEventListener('install', (event) => {

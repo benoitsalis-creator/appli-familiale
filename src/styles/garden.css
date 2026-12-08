@@ -5,6 +5,7 @@
 
 .garden-stage-frame {
   position: relative;
+  isolation: isolate;
   width: 100%;
   aspect-ratio: 1024 / 669;
   border-radius: 20px;

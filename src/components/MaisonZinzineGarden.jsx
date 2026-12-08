@@ -99,6 +99,7 @@ export function MaisonZinzineGarden({
   const [confirmReset, setConfirmReset] = useState(false);
   const holdIntervalRef = useRef(null);
   const holdStartRef = useRef(0);
+  const parentOpenedAtRef = useRef(0);
   const particleIdRef = useRef(1);
 
   const isVideoBg = useMemo(
@@ -311,12 +312,14 @@ export function MaisonZinzineGarden({
     setHoldProgress(0);
   }, []);
 
+  const openParentPanel = useCallback(() => {
+    parentOpenedAtRef.current = Date.now();
+    setParentPanelOpen(true);
+    setConfirmReset(false);
+  }, []);
+
   const startHold = () => {
-    if (isParentContext) {
-      setParentPanelOpen(true);
-      setConfirmReset(false);
-      return;
-    }
+    if (isParentContext) return;
     cancelHold();
     holdStartRef.current = Date.now();
     holdIntervalRef.current = setInterval(() => {
@@ -325,8 +328,7 @@ export function MaisonZinzineGarden({
       setHoldProgress(pct);
       if (elapsed >= 1500) {
         cancelHold();
-        setParentPanelOpen(true);
-        setConfirmReset(false);
+        openParentPanel();
       }
     }, 50);
   };
@@ -488,10 +490,11 @@ export function MaisonZinzineGarden({
             className="icon-btn"
             aria-label={isParentContext ? 'Paramètres Maison Zinzine' : 'Panneau parent (appui long 1,5 seconde)'}
             title={isParentContext ? 'Paramètres & remise à zéro Maison Zinzine' : 'Parents : maintenir appuyé 1,5 seconde'}
-            onPointerDown={startHold}
-            onPointerUp={cancelHold}
-            onPointerLeave={cancelHold}
-            onPointerCancel={cancelHold}
+            onClick={isParentContext ? openParentPanel : undefined}
+            onPointerDown={!isParentContext ? startHold : undefined}
+            onPointerUp={!isParentContext ? cancelHold : undefined}
+            onPointerLeave={!isParentContext ? cancelHold : undefined}
+            onPointerCancel={!isParentContext ? cancelHold : undefined}
             onContextMenu={(e) => e.preventDefault()}
             style={{
               position: 'relative',
@@ -1427,9 +1430,17 @@ export function MaisonZinzineGarden({
         </div>
       )}
 
-      {/* PANNEAU PARENT DISCRET (ouvert par appui long 3s sur ⚙️) */}
+      {/* PANNEAU PARENT DISCRET */}
       {parentPanelOpen && (
-        <div className="modal-backdrop" style={{ zIndex: 1350 }} onClick={() => setParentPanelOpen(false)}>
+        <div
+          className="modal-backdrop"
+          style={{ zIndex: 1350 }}
+          onClick={() => {
+            if (Date.now() - parentOpenedAtRef.current > 450) {
+              setParentPanelOpen(false);
+            }
+          }}
+        >
           <div className="modal-sheet" style={{ maxWidth: 420 }} onClick={(e) => e.stopPropagation()}>
             <div className="modal-head">
               <div>

@@ -153,7 +153,8 @@ button {
 .app-header {
   position: sticky;
   top: 0;
-  z-index: 40;
+  z-index: 90;
+  padding-top: env(safe-area-inset-top, 0px);
   background: rgba(250, 247, 242, 0.92);
   backdrop-filter: blur(12px);
   border-bottom: 1px solid var(--border);
@@ -246,13 +247,17 @@ button {
 .sync-pill {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
-  font-size: 0.76rem;
-  padding: 6px 10px;
+  font-size: 0.78rem;
+  min-height: 38px;
+  min-width: 46px;
+  padding: 8px 12px;
   border-radius: 999px;
   background: var(--surface);
   border: 1px solid var(--border);
   color: var(--muted);
+  cursor: pointer;
   transition: border-color 0.15s ease;
 }
 
@@ -810,7 +815,7 @@ button {
 .modal-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 80;
+  z-index: 200;
   background: rgba(34, 31, 28, 0.48);
   backdrop-filter: blur(4px);
   display: flex;

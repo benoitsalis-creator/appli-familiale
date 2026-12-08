@@ -725,7 +725,7 @@ export function SettingsModal({
             </div>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingTop: 6, borderTop: '1px solid var(--border)' }}>
-            <span>Version <strong>v1.1.1</strong> · Maison Zinzine vivante (boucle vidéo Niveau 0 + WebP ultra-fluide), Widgets Android, Dictée flottante &amp; OAuth Chrome Custom Tab</span>
+            <span>Version <strong>v1.1.3</strong> · Maison Zinzine vivante (boucle vidéo Niveau 0 + WebP), Correctif barre d’état Android 15, Widgets &amp; OAuth Chrome Custom Tab</span>
             <button
               type="button"
               className="btn btn-outline btn-xs"
