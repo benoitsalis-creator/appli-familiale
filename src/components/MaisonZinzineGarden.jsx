@@ -1459,24 +1459,33 @@ export function MaisonZinzineGarden({
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
               <div className="card-warm" style={{ padding: 12 }}>
                 <div style={{ fontWeight: 700, fontSize: '0.88rem', marginBottom: 8 }}>
-                  💧 Gouttes Magiques actuelles : {realGarden.waterDrops}
+                  💧 Gouttes : {realGarden.waterDrops} · 🏅 Badges : {realGarden.badges?.length || 0}
                 </div>
-                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                  {[1, 3, 5, 10].map((amt) => (
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                  {[-1, 1, 3, 5, 10].map((amt) => (
                     <button
                       key={amt}
                       type="button"
-                      className="btn btn-primary btn-xs"
+                      className={`btn btn-xs ${amt < 0 ? 'btn-outline' : 'btn-primary'}`}
                       onClick={() =>
                         onUpdateGarden?.((prev) => {
                           const g = normalizeKidsGarden(prev);
-                          return { ...g, waterDrops: g.waterDrops + amt };
+                          return { ...g, waterDrops: Math.max(0, g.waterDrops + amt) };
                         })
                       }
                     >
-                      +{amt} 💧
+                      {amt > 0 ? `+${amt}` : amt} 💧
                     </button>
                   ))}
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-xs"
+                    onClick={() =>
+                      onUpdateGarden?.((prev) => ({ ...normalizeKidsGarden(prev), waterDrops: 0 }))
+                    }
+                  >
+                    0 💧
+                  </button>
                 </div>
               </div>
 
@@ -1492,13 +1501,30 @@ export function MaisonZinzineGarden({
               </button>
 
               {!confirmReset ? (
-                <button type="button" className="btn btn-outline" onClick={() => setConfirmReset(true)}>
-                  🔄 Réinitialiser la saison (repartir de zéro)
-                </button>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  <button type="button" className="btn btn-outline btn-sm" onClick={() => setConfirmReset('badges')}>
+                    🏅 Remettre les badges à 0
+                  </button>
+                  <button type="button" className="btn btn-outline btn-sm" onClick={() => setConfirmReset('house')}>
+                    🔄 Réinitialiser la Maison (nouvelle saison)
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-sm"
+                    style={{ borderColor: 'var(--terracotta)', color: 'var(--terracotta)' }}
+                    onClick={() => setConfirmReset('all')}
+                  >
+                    🧹 Tout remettre à 0 (Maison + Badges + Album + 0 💧)
+                  </button>
+                </div>
               ) : (
                 <div className="card-warm" style={{ padding: 10, borderColor: 'var(--terracotta)', display: 'flex', flexDirection: 'column', gap: 8 }}>
                   <div style={{ fontSize: '0.82rem', color: 'var(--ink)' }}>
-                    Confirmer la nouvelle saison ? Les badges et l’Album du Petit Critique sont conservés.
+                    {confirmReset === 'badges'
+                      ? 'Effacer tous les badges d’attitude de test ?'
+                      : confirmReset === 'house'
+                        ? 'Confirmer la nouvelle saison ? Les badges et l’Album du Petit Critique sont conservés.'
+                        : 'Tout remettre à zéro (Maison terrain nu + 0 badge + 0 fiche Album + 0 💧) ?'}
                   </div>
                   <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
                     <button type="button" className="btn btn-outline btn-xs" onClick={() => setConfirmReset(false)}>
@@ -1508,25 +1534,51 @@ export function MaisonZinzineGarden({
                       type="button"
                       className="btn btn-accent btn-xs"
                       onClick={() => {
-                        onUpdateGarden?.((prev) => {
-                          const g = normalizeKidsGarden(prev);
-                          return {
-                            ...g,
-                            waterDrops: 2,
-                            noueStage: 0,
-                            plots: [null, null, null, null, null],
-                            constructions: { toboggan: 0, tour: 0, brouette: 0 },
-                            unlockedSkins: { roof: ['slate'], windows: ['classic'], shed: ['normal'] },
-                            activeSkins: { roof: 'slate', windows: 'classic', shed: 'normal' },
-                            harvests: (g.harvests || 0) + 1,
-                          };
-                        });
+                        const now = Date.now();
+                        if (confirmReset === 'badges') {
+                          onUpdateGarden?.((prev) => ({
+                            ...normalizeKidsGarden(prev),
+                            badges: [],
+                            badgesResetAt: now,
+                          }));
+                        } else if (confirmReset === 'house') {
+                          onUpdateGarden?.((prev) => {
+                            const g = normalizeKidsGarden(prev);
+                            return {
+                              ...g,
+                              waterDrops: 2,
+                              noueStage: 0,
+                              plots: [null, null, null, null, null],
+                              constructions: { toboggan: 0, tour: 0, brouette: 0 },
+                              unlockedSkins: { roof: ['slate'], windows: ['classic'], shed: ['normal'] },
+                              activeSkins: { roof: 'slate', windows: 'classic', shed: 'normal' },
+                              harvests: (g.harvests || 0) + 1,
+                            };
+                          });
+                        } else {
+                          onUpdateGarden?.((prev) => {
+                            const g = normalizeKidsGarden(prev);
+                            return {
+                              ...g,
+                              waterDrops: 0,
+                              noueStage: 0,
+                              plots: [null, null, null, null, null],
+                              constructions: { toboggan: 0, tour: 0, brouette: 0 },
+                              unlockedSkins: { roof: ['slate'], windows: ['classic'], shed: ['normal'] },
+                              activeSkins: { roof: 'slate', windows: 'classic', shed: 'normal' },
+                              badges: [],
+                              album: [],
+                              badgesResetAt: now,
+                              albumResetAt: now,
+                            };
+                          });
+                        }
                         setDemoMode(false);
                         setConfirmReset(false);
                         setParentPanelOpen(false);
                       }}
                     >
-                      Oui, nouvelle saison 🌱
+                      Confirmer ✓
                     </button>
                   </div>
                 </div>

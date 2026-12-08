@@ -403,6 +403,8 @@ export function normalizeKidsGarden(raw) {
     waterDrops: typeof g.waterDrops === 'number' ? Math.max(0, g.waterDrops) : 2,
     album: Array.isArray(g.album) ? g.album : [],
     badges: Array.isArray(g.badges) ? g.badges : [],
+    badgesResetAt: typeof g.badgesResetAt === 'number' ? g.badgesResetAt : 0,
+    albumResetAt: typeof g.albumResetAt === 'number' ? g.albumResetAt : 0,
     harvests: typeof g.harvests === 'number' ? g.harvests : 0,
     noueStage: typeof g.noueStage === 'number' ? Math.max(0, Math.min(4, g.noueStage)) : 0,
     plots,

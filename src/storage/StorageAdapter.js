@@ -715,6 +715,8 @@ export async function syncWithGoogleDrive(state, { cleanupDuplicates = false } =
   let mergedAlbum = workingState.kidsGarden?.album || [];
   let mergedBadges = workingState.kidsGarden?.badges || [];
   let latestGarden = workingState.kidsGarden || { waterDrops: 2, album: [], badges: [], updatedAt: 0 };
+  let mergedBadgesResetAt = latestGarden.badgesResetAt || 0;
+  let mergedAlbumResetAt = latestGarden.albumResetAt || 0;
   let mergedNoue = latestGarden.noueStage || 0;
   const mergedConstructions = {
     toboggan: latestGarden.constructions?.toboggan || 0,
@@ -729,6 +731,8 @@ export async function syncWithGoogleDrive(state, { cleanupDuplicates = false } =
   for (const d of respAll.docs) {
     const g = d.data?.kidsGarden;
     if (g && typeof g === 'object') {
+      if (typeof g.badgesResetAt === 'number') mergedBadgesResetAt = Math.max(mergedBadgesResetAt, g.badgesResetAt);
+      if (typeof g.albumResetAt === 'number') mergedAlbumResetAt = Math.max(mergedAlbumResetAt, g.albumResetAt);
       if (Array.isArray(g.album)) mergedAlbum = mergeByTimestamp(mergedAlbum, g.album);
       if (Array.isArray(g.badges)) mergedBadges = mergeByTimestamp(mergedBadges, g.badges);
       if ((g.updatedAt || 0) > (latestGarden.updatedAt || 0)) {
@@ -745,6 +749,12 @@ export async function syncWithGoogleDrive(state, { cleanupDuplicates = false } =
       (g.unlockedSkins?.shed || []).forEach((s) => mergedSkins.shed.add(s));
     }
   }
+  if (mergedBadgesResetAt > 0) {
+    mergedBadges = mergedBadges.filter((b) => (b?.updatedAt || 0) > mergedBadgesResetAt);
+  }
+  if (mergedAlbumResetAt > 0) {
+    mergedAlbum = mergedAlbum.filter((a) => (a?.updatedAt || 0) > mergedAlbumResetAt);
+  }
   const mergedKidsGarden = {
     ...latestGarden,
     waterDrops: typeof latestGarden.waterDrops === 'number' ? latestGarden.waterDrops : 2,
@@ -757,6 +767,8 @@ export async function syncWithGoogleDrive(state, { cleanupDuplicates = false } =
     },
     album: mergedAlbum,
     badges: mergedBadges,
+    badgesResetAt: mergedBadgesResetAt,
+    albumResetAt: mergedAlbumResetAt,
     updatedAt: latestGarden.updatedAt || Date.now(),
   };
 

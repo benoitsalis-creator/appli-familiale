@@ -513,43 +513,70 @@ export function SettingsModal({
         {/* Paramètres Maison Zinzine & Potager Collectif (accès direct parents) */}
         {onUpdateGarden && (() => {
           const g = normalizeKidsGarden(state.kidsGarden);
+          const badgesCount = g.badges?.length || 0;
+          const albumCount = g.album?.length || 0;
           return (
             <div className="card-warm" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
                 <div>
-                  <div className="field-label" style={{ margin: 0 }}>🏡 Maison Zinzine &amp; Potager Collectif</div>
+                  <div className="field-label" style={{ margin: 0 }}>🏡 Maison Zinzine, Gouttes &amp; Badges</div>
                   <div style={{ fontSize: '0.78rem', color: 'var(--muted)', marginTop: 2 }}>
-                    Cagnotte actuelle : <strong>💧 {g.waterDrops} goutte{g.waterDrops > 1 ? 's' : ''}</strong> · Noue niv. {g.noueStage}/4
+                    <strong>💧 {g.waterDrops} goutte{g.waterDrops > 1 ? 's' : ''}</strong> · 🏅 {badgesCount} badge{badgesCount > 1 ? 's' : ''} · 📒 {albumCount} fiche{albumCount > 1 ? 's' : ''} · Noue {g.noueStage}/4
                   </div>
                 </div>
                 <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                  {[1, 5, 10].map((amt) => (
+                  {[-1, 1, 5, 10].map((amt) => (
                     <button
                       key={amt}
                       type="button"
-                      className="btn btn-primary btn-xs"
+                      className={`btn btn-xs ${amt < 0 ? 'btn-outline' : 'btn-primary'}`}
                       onClick={() => {
                         onUpdateGarden((prev) => {
                           const cur = normalizeKidsGarden(prev);
-                          return { ...cur, waterDrops: cur.waterDrops + amt };
+                          return { ...cur, waterDrops: Math.max(0, cur.waterDrops + amt) };
                         });
-                        notify(`💧 +${amt} goutte${amt > 1 ? 's' : ''} ajoutée${amt > 1 ? 's' : ''} à la Maison Zinzine !`);
+                        notify(`💧 Gouttes ajustées (${amt > 0 ? `+${amt}` : amt}) !`);
                       }}
                     >
-                      +{amt} 💧
+                      {amt > 0 ? `+${amt}` : amt} 💧
                     </button>
                   ))}
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-xs"
+                    onClick={() => {
+                      onUpdateGarden((prev) => ({ ...normalizeKidsGarden(prev), waterDrops: 0 }));
+                      notify('💧 Cagnotte remise à 0 goutte.');
+                    }}
+                  >
+                    0 💧
+                  </button>
                 </div>
               </div>
 
               {!gardenResetConfirm ? (
-                <div style={{ display: 'flex', justifyContent: 'flex-start' }}>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                   <button
                     type="button"
                     className="btn btn-outline btn-xs"
-                    onClick={() => setGardenResetConfirm(true)}
+                    onClick={() => setGardenResetConfirm('badges')}
                   >
-                    🔄 Remettre la Maison Zinzine à 0
+                    🏅 Remettre les badges à 0
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-xs"
+                    onClick={() => setGardenResetConfirm('house')}
+                  >
+                    🔄 Remettre la Maison à 0
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-xs"
+                    style={{ borderColor: 'var(--terracotta)', color: 'var(--terracotta)' }}
+                    onClick={() => setGardenResetConfirm('all')}
+                  >
+                    🧹 Tout remettre à 0 (tests)
                   </button>
                 </div>
               ) : (
@@ -565,7 +592,11 @@ export function SettingsModal({
                   }}
                 >
                   <div style={{ fontSize: '0.8rem', color: 'var(--ink)' }}>
-                    Tout remettre à zéro (terrain nu, 0 plantes, 0 constructions, 2 💧 de départ) ? Les badges et l’Album du Petit Critique sont conservés.
+                    {gardenResetConfirm === 'badges'
+                      ? `Effacer les ${badgesCount} badge(s) d’attitude de test ? (La Maison Zinzine et l’Album sont conservés.)`
+                      : gardenResetConfirm === 'house'
+                        ? 'Remettre la Maison Zinzine sur le terrain nu (0 plantes, 0 constructions, 2 💧 de départ) ? Les badges et l’Album sont conservés.'
+                        : 'Tout remettre à zéro pour effacer les tests : Maison terrain nu + 0 badge + 0 fiche Album + 0 💧 ?'}
                   </div>
                   <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
                     <button
@@ -579,23 +610,50 @@ export function SettingsModal({
                       type="button"
                       className="btn btn-accent btn-xs"
                       onClick={() => {
-                        onUpdateGarden((prev) => {
-                          const cur = normalizeKidsGarden(prev);
-                          return {
-                            ...cur,
-                            waterDrops: 2,
-                            noueStage: 0,
-                            plots: [null, null, null, null, null],
-                            constructions: { toboggan: 0, tour: 0, brouette: 0 },
-                            unlockedSkins: { roof: ['slate'], windows: ['classic'], shed: ['normal'] },
-                            activeSkins: { roof: 'slate', windows: 'classic', shed: 'normal' },
-                          };
-                        });
+                        const now = Date.now();
+                        if (gardenResetConfirm === 'badges') {
+                          onUpdateGarden((prev) => {
+                            const cur = normalizeKidsGarden(prev);
+                            return { ...cur, badges: [], badgesResetAt: now };
+                          });
+                          notify('🏅 Badges d’attitude remis à 0 !');
+                        } else if (gardenResetConfirm === 'house') {
+                          onUpdateGarden((prev) => {
+                            const cur = normalizeKidsGarden(prev);
+                            return {
+                              ...cur,
+                              waterDrops: 2,
+                              noueStage: 0,
+                              plots: [null, null, null, null, null],
+                              constructions: { toboggan: 0, tour: 0, brouette: 0 },
+                              unlockedSkins: { roof: ['slate'], windows: ['classic'], shed: ['normal'] },
+                              activeSkins: { roof: 'slate', windows: 'classic', shed: 'normal' },
+                            };
+                          });
+                          notify('🌱 Maison Zinzine remise à 0 !');
+                        } else {
+                          onUpdateGarden((prev) => {
+                            const cur = normalizeKidsGarden(prev);
+                            return {
+                              ...cur,
+                              waterDrops: 0,
+                              noueStage: 0,
+                              plots: [null, null, null, null, null],
+                              constructions: { toboggan: 0, tour: 0, brouette: 0 },
+                              unlockedSkins: { roof: ['slate'], windows: ['classic'], shed: ['normal'] },
+                              activeSkins: { roof: 'slate', windows: 'classic', shed: 'normal' },
+                              badges: [],
+                              album: [],
+                              badgesResetAt: now,
+                              albumResetAt: now,
+                            };
+                          });
+                          notify('🧹 Maison Zinzine, badges, Album et gouttes remis à 0 !');
+                        }
                         setGardenResetConfirm(false);
-                        notify('🌱 Maison Zinzine remise à 0 — prête pour une nouvelle aventure !');
                       }}
                     >
-                      Oui, remettre à 0
+                      Confirmer la remise à 0
                     </button>
                   </div>
                 </div>
@@ -725,7 +783,7 @@ export function SettingsModal({
             </div>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingTop: 6, borderTop: '1px solid var(--border)' }}>
-            <span>Version <strong>v1.1.3</strong> · Maison Zinzine vivante (boucle vidéo Niveau 0 + WebP), Correctif barre d’état Android 15, Widgets &amp; OAuth Chrome Custom Tab</span>
+            <span>Version <strong>v1.1.4</strong> · Maison Zinzine vivante (boucle vidéo Niveau 0 + WebP), Remise à 0 Badges/Maison, Correctif Android 15 &amp; OAuth Chrome Custom Tab</span>
             <button
               type="button"
               className="btn btn-outline btn-xs"
