@@ -278,6 +278,56 @@ export const INITIAL_WISHLIST = {
   quotes: [],
 };
 
+export const MEDIA_TYPES = [
+  { id: 'Film', icon: '🎬', group: 'screen', isGame: false },
+  { id: 'Série', icon: '📺', group: 'screen', isGame: false },
+  { id: 'Documentaire', icon: '🎥', group: 'screen', isGame: false },
+  { id: 'Jeu vidéo', icon: '🎮', group: 'video_game', isGame: true },
+  { id: 'Jeu de société', icon: '🎲', group: 'board_game', isGame: true },
+];
+
+export const SENSATION_STICKERS = [
+  { id: 'croquant', emoji: '🥕', label: 'Croquant' },
+  { id: 'tout_doux', emoji: '☁️', label: 'Tout doux' },
+  { id: 'chaud', emoji: '🔥', label: 'Bien chaud' },
+  { id: 'fondant', emoji: '😋', label: 'Fondant' },
+  { id: 'rigolo', emoji: '🤪', label: 'Rigolo' },
+  { id: 'a_retenter', emoji: '🌱', label: 'À retenter plus grand' },
+];
+
+export const ATTITUDE_BADGES = [
+  { id: 'detective', emoji: '👃', title: 'Nez de Détective', desc: 'Avoir senti ou deviné un ingrédient caché' },
+  { id: 'arc_en_ciel', emoji: '🌈', title: 'Chasseur d’Arc-en-ciel', desc: 'Avoir exploré un aliment vert, orange ou violet' },
+  { id: 'coup_de_main', emoji: '🤝', title: 'Coup de Main', desc: 'Avoir aidé à mettre la table, laver un légume ou remuer la sauce' },
+  { id: 'super_honnete', emoji: '⭐', title: 'Super Honnête', desc: 'Avoir goûté une nouveauté et donné son avis calmement' },
+];
+
+export const GARDEN_STAGES = [
+  { min: 0, icon: '🌰', title: 'Petite graine plantée', msg: 'Arrosez ensemble votre potager magique !' },
+  { min: 2, icon: '🌱', title: 'Jeune pousse curieuse', msg: 'Deux petites feuilles sortent de terre !' },
+  { min: 5, icon: '🌿', title: 'Joli feuillage vert', msg: 'Votre plante adore vos découvertes !' },
+  { min: 9, icon: '🌷', title: 'Boutons en fleurs', msg: 'Des couleurs arrivent dans le potager !' },
+  { min: 14, icon: '🌻', title: 'Tournesol géant & abeilles', msg: 'Le potager rayonne grâce à votre équipe !' },
+  { min: 20, icon: '🧺', title: 'Grande récolte magique !', msg: 'Bravo la fratrie : panier de légumes géants !' },
+];
+
+export const INITIAL_KIDS_GARDEN = {
+  waterDrops: 1,
+  album: [],
+  badges: [],
+};
+
+export const INITIAL_PERSONAL_MEMOS = {
+  parent1: [
+    { id: 'pm-p1-perso', name: 'Perso', icon: '✨', privateLocal: false, items: [], updatedAt: 1733400000000 },
+    { id: 'pm-p1-travail', name: 'Travail', icon: '💼', privateLocal: true, items: [], updatedAt: 1733400000000 },
+  ],
+  parent2: [
+    { id: 'pm-p2-perso', name: 'Perso', icon: '✨', privateLocal: false, items: [], updatedAt: 1733400000000 },
+    { id: 'pm-p2-travail', name: 'Travail', icon: '💼', privateLocal: true, items: [], updatedAt: 1733400000000 },
+  ],
+};
+
 export const PLANNING_DAYS = [
   { id: 1, label: 'Lundi' },
   { id: 2, label: 'Mardi' },
@@ -314,6 +364,7 @@ export const INITIAL_SETTINGS = {
   planningDay: 3,     // 3 = Mercredi (anticipation courses), configurable 0..6
   driveFolderId: '',  // Renseigné localement ou chargé depuis family_profile.json sur Drive
   googleClientId: '',
+  oauthRedirectUrl: '', // URL de votre PWA (pour redirection Chrome Custom Tab dans l'APK Android)
   geminiApiKey: '',
   autoOcrPhotos: true,
   autoPrefillIngredients: true,

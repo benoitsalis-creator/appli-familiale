@@ -4,14 +4,16 @@ import {
   formatMemberLabel,
   getFamilyMembers,
   getKidsMembers,
+  getParentsMembers,
 } from '../data/initialState';
 import { callGeminiJson } from './aiAssistant';
 import { guessAisle } from './mealEngine';
 
 export const CAPTURE_TARGETS = [
   { id: 'custom_folder', label: 'Dossier perso (Factures, Ordonnances, Jardin…)', icon: '📁' },
+  { id: 'personal_memo', label: 'Mémo individuel (Parent 1 / Parent 2)', icon: '🗂️' },
   { id: 'medication', label: 'Rappel médicament / traitement', icon: '💊' },
-  { id: 'media', label: 'Film / Série', icon: '🎬' },
+  { id: 'media', label: 'Film, Série, Jeu vidéo ou Société', icon: '🎬' },
   { id: 'book', label: 'Livre conseillé', icon: '📚' },
   { id: 'recipe_habituelle', label: 'Recette habituelle', icon: '🏠' },
   { id: 'recipe_a_tester', label: 'Nouvelle recette à tester', icon: '🧪' },
@@ -188,6 +190,30 @@ export function classifyLocalCapture(rawText, existingFolders = [], familyMember
       };
     }
 
+    // 0b-ter. Mémo personnel d'un parent ("Mémo <PrénomParent> travail : ...", "Mémo papa perso : ...")
+    const memoPrefixMatch = seg.match(/^(?:mémo|memo)\s+([^:]+?)\s*:\s*(.+)$/i);
+    if (memoPrefixMatch) {
+      const parents = getParentsMembers(members);
+      const headerTxt = memoPrefixMatch[1].trim();
+      const matchedParent = findMentionedMember(headerTxt, parents);
+      if (matchedParent) {
+        const cleanedSub = headerTxt
+          .replace(new RegExp(matchedParent.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i'), '')
+          .trim();
+        const folderName = capFirst(cleanedSub || 'Perso');
+        return {
+          id,
+          target: 'personal_memo',
+          title: capFirst(memoPrefixMatch[2]),
+          meta: {
+            ownerId: matchedParent.id,
+            folderName,
+            folderIcon: /travail|boulot|pro/i.test(folderName) ? '💼' : guessFolderIcon(folderName),
+          },
+        };
+      }
+    }
+
     // 0c. Correspondance avec un dossier personnalisé déjà existant (ex. "Voiture : vidange")
     for (const f of existingFolders) {
       if (!f?.name) continue;
@@ -204,21 +230,42 @@ export function classifyLocalCapture(rawText, existingFolders = [], familyMember
       }
     }
 
-    // 1. Film / Série
+    // 1a. Jeu vidéo / Jeu de société
+    const gameMatch = seg.match(
+      /^(?:jeux?\s+vid[eé]os?|jeux?\s+de\s+soci[eé]t[eé]|jeux?\s+de\s+plateau)(?:\s+(?:conseill[eé]s?|famille|en famille|en couple|solo))?\s*(?:par\s+([^:]+))?\s*:?\s*(.+)$/i
+    );
+    if (gameMatch) {
+      const isBoard = /soci[eé]t[eé]|plateau/i.test(seg);
+      const isFamily = /famille|enfant/i.test(seg) || Boolean(findMentionedMember(seg, kids));
+      const isSolo = /\bsolo\b/i.test(seg);
+      return {
+        id,
+        target: 'media',
+        title: capFirst(gameMatch[2]),
+        meta: {
+          type: isBoard ? 'Jeu de société' : 'Jeu vidéo',
+          audience: isSolo ? 'Solo' : isFamily ? 'En famille' : 'En couple',
+          recommendedBy: capFirst(gameMatch[1] || ''),
+        },
+      };
+    }
+
+    // 1b. Film / Série / Documentaire
     const mediaMatch = seg.match(
-      /^(?:film|série|serie|documentaire|docu)(?:\s+(?:conseillé|conseillée|à voir|a voir|famille|en famille|en couple))?\s*(?:par\s+([^:]+))?\s*:?\s*(.+)$/i
+      /^(?:film|série|serie|documentaire|docu)(?:\s+(?:conseillé|conseillée|à voir|a voir|famille|en famille|en couple|solo))?\s*(?:par\s+([^:]+))?\s*:?\s*(.+)$/i
     );
     if (mediaMatch) {
       const isSerie = /^série|^serie/i.test(seg);
       const isDoc = /^doc/i.test(seg);
       const isFamily = /famille|enfant/i.test(seg) || Boolean(findMentionedMember(seg, kids));
+      const isSolo = /\bsolo\b/i.test(seg);
       return {
         id,
         target: 'media',
         title: capFirst(mediaMatch[2]),
         meta: {
           type: isSerie ? 'Série' : isDoc ? 'Documentaire' : 'Film',
-          audience: isFamily ? 'En famille' : 'En couple',
+          audience: isSolo ? 'Solo' : isFamily ? 'En famille' : 'En couple',
           recommendedBy: capFirst(mediaMatch[1] || ''),
         },
       };
@@ -382,24 +429,28 @@ export async function classifySmartCapture(
     const forWhoPipe = [...members.filter((m) => m.role === 'parent').map((p) => p.name), kidsLabel, 'Famille'].join('|');
     const folderNames = existingFolders.map((f) => f.name).filter(Boolean).join(', ') || 'Factures à payer';
 
+    const parents = getParentsMembers(members);
+    const parentsInfo = parents.map((p) => `${p.id}=${p.name}`).join(', ');
     const prompt = `Tu es l'assistant vocal d'une application familiale (${familyDesc}, avec un suivi de travaux maison).
 Dossiers personnalisés déjà existants : [${folderNames}].
+Espaces mémo individuels parents : [${parentsInfo}].
 Analyse cette dictée vocale et découpe-la en 1 ou plusieurs éléments rangés dans la bonne catégorie.
 Renvoie UNIQUEMENT un objet JSON :
 {
   "items": [
     {
-      "target": "custom_folder|medication|media|book|recipe_habituelle|recipe_a_tester|shopping_food|shopping_nonfood|chantier_shopping|chantier_todo|outing|appointment|quote|note",
+      "target": "custom_folder|personal_memo|medication|media|book|recipe_habituelle|recipe_a_tester|shopping_food|shopping_nonfood|chantier_shopping|chantier_todo|outing|appointment|quote|note",
       "title": "Titre propre et concis en français",
       "meta": {
+        "ownerId": "parent1|parent2 (si personal_memo)",
         "person": "${memberNamesPipe} (si medication)",
         "times": ["matin", "soir"],
         "child": "${kidNamesPipe} (si quote)",
-        "folderName": "Nom du dossier existant ou nouveau dossier à créer (si custom_folder, ex. 'Factures à payer', 'Ordonnances & Santé', 'Jardin (À faire & Achats)')",
-        "folderIcon": "1 emoji pertinent (si custom_folder)",
+        "folderName": "Nom du dossier ou sous-dossier (si custom_folder ou personal_memo, ex. 'Travail', 'Perso', 'Factures à payer')",
+        "folderIcon": "1 emoji pertinent (si custom_folder ou personal_memo)",
         "detail": "précision, montant, échéance ou détail utile (si custom_folder ou chantier_*)",
-        "type": "Film|Série|Documentaire (si media)",
-        "audience": "En couple|En famille (si media)",
+        "type": "Film|Série|Documentaire|Jeu vidéo|Jeu de société (si media)",
+        "audience": "Solo|En couple|En famille (si media)",
         "recommendedBy": "prénom si mentionné (si media/book)",
         "forWho": "${forWhoPipe} (si book)",
         "aisle": "fruits_legumes|frais|boucherie_poisson|epicerie|surgeles|maison_hygiene|autres (si shopping_*)",
@@ -414,9 +465,10 @@ Renvoie UNIQUEMENT un objet JSON :
 }
 
 Règles importantes :
+- Si l'utilisateur dicte un mémo pour un des deux parents ("Mémo <parent> travail : ...") -> target: "personal_memo" avec ownerId (parent1 ou parent2) et folderName.
 - Si l'utilisateur parle d'une facture à payer, ordonnance, jardin ou demande un nouveau dossier ("dossier X : ...") -> target: "custom_folder" avec folderName adapté.
 - Médicament / sirop / antibio à prendre -> target: "medication".
-- "film conseillé : ..." -> media ; "livre conseillé : ..." -> book
+- "film conseillé : ...", "jeu vidéo : ...", "jeu de société : ..." -> media ; "livre conseillé : ..." -> book
 - achat/matériel travaux -> chantier_shopping ; action/vérif/contact travaux -> chantier_todo
 - produits non alimentaires -> shopping_nonfood ; sorties enfants -> outing ; médecin/repas famille/école -> appointment
 - recette à essayer -> recipe_a_tester ; recette habituelle -> recipe_habituelle

@@ -5,6 +5,8 @@ import {
   getFamilyMembers,
   INITIAL_BABYSITTER_INFO,
   INITIAL_DAILY_BAGS,
+  INITIAL_KIDS_GARDEN,
+  INITIAL_PERSONAL_MEMOS,
   INITIAL_RESPONSIBILITIES,
   INITIAL_SETTINGS,
   INITIAL_WISHLIST,
@@ -295,7 +297,7 @@ export function createDefaultState() {
     updatedAt: Date.now(),
   };
   return {
-    schemaVersion: 3,
+    schemaVersion: 4,
     familyMembers: FAMILY_MEMBERS,
     profileMeta: { updatedAt: 0, legacyIdMap: {} },
     families: INITIAL_FAMILIES,
@@ -305,6 +307,8 @@ export function createDefaultState() {
       [weekKey]: initialWeek,
     },
     responsibilities: INITIAL_RESPONSIBILITIES,
+    kidsGarden: INITIAL_KIDS_GARDEN,
+    personalMemos: INITIAL_PERSONAL_MEMOS,
     shopping: {
       items: [],
       staples: DEFAULT_STAPLES,
@@ -345,6 +349,19 @@ function ensureStarterFolders(folders = [], migratedFlag = false) {
   return list;
 }
 
+function normalizePersonalMemos(raw = {}) {
+  return {
+    parent1:
+      Array.isArray(raw?.parent1) && raw.parent1.length > 0
+        ? raw.parent1
+        : INITIAL_PERSONAL_MEMOS.parent1,
+    parent2:
+      Array.isArray(raw?.parent2) && raw.parent2.length > 0
+        ? raw.parent2
+        : INITIAL_PERSONAL_MEMOS.parent2,
+  };
+}
+
 export function loadLocalState() {
   try {
     const raw = window.localStorage.getItem(LOCAL_KEY);
@@ -377,6 +394,13 @@ export function loadLocalState() {
       settings: mergedSettings,
       ignoredDuplicatePairs: Array.isArray(parsed.ignoredDuplicatePairs) ? parsed.ignoredDuplicatePairs : [],
       responsibilities: { ...def.responsibilities, ...(parsed.responsibilities || {}) },
+      kidsGarden: {
+        ...def.kidsGarden,
+        ...(parsed.kidsGarden || {}),
+        album: Array.isArray(parsed.kidsGarden?.album) ? parsed.kidsGarden.album : [],
+        badges: Array.isArray(parsed.kidsGarden?.badges) ? parsed.kidsGarden.badges : [],
+      },
+      personalMemos: normalizePersonalMemos(parsed.personalMemos),
       shopping: { ...def.shopping, ...(parsed.shopping || {}) },
       wishlist: {
         ...def.wishlist,
@@ -663,6 +687,79 @@ export async function syncWithGoogleDrive(state, { cleanupDuplicates = false } =
   const { folders: cleanCustomFolders, uploadedCount: folderPhotosUploaded } =
     await externalizeFolderPhotosToDrive(folderId, mergedRawFolders);
 
+  // 4b. Fusionne les mémos personnels NON privés (les sous-dossiers `privateLocal: true` ne quittent JAMAIS le téléphone !)
+  const localMemos = normalizePersonalMemos(workingState.personalMemos);
+  const mergeParentMemos = (ownerKey) => {
+    const localList = localMemos[ownerKey] || [];
+    const privateOnly = localList.filter((f) => f.privateLocal);
+    const localShared = localList.filter((f) => !f.privateLocal);
+    const remoteSharedLists = wishAll.docs
+      .map((d) => (Array.isArray(d.data?.personalMemos?.[ownerKey]) ? d.data.personalMemos[ownerKey] : []))
+      .map((arr) => arr.filter((f) => !f.privateLocal));
+    const mergedShared = mergeCustomFolders(...remoteSharedLists, localShared);
+    const privateNames = new Set(privateOnly.map((f) => String(f.name || '').trim().toLowerCase()));
+    const filteredShared = mergedShared.filter(
+      (f) => !privateNames.has(String(f.name || '').trim().toLowerCase())
+    );
+    return {
+      allLocal: [...filteredShared, ...privateOnly],
+      sharedForDrive: filteredShared,
+    };
+  };
+  const mergedP1 = mergeParentMemos('parent1');
+  const mergedP2 = mergeParentMemos('parent2');
+  const mergedPersonalMemosLocal = { parent1: mergedP1.allLocal, parent2: mergedP2.allLocal };
+  const sharedPersonalMemosDrive = { parent1: mergedP1.sharedForDrive, parent2: mergedP2.sharedForDrive };
+
+  // 4c. Fusionne l'Album du Petit Critique, les Badges d'Attitude et la Maison Zinzine / Potager Collectif
+  let mergedAlbum = workingState.kidsGarden?.album || [];
+  let mergedBadges = workingState.kidsGarden?.badges || [];
+  let latestGarden = workingState.kidsGarden || { waterDrops: 2, album: [], badges: [], updatedAt: 0 };
+  let mergedNoue = latestGarden.noueStage || 0;
+  const mergedConstructions = {
+    toboggan: latestGarden.constructions?.toboggan || 0,
+    tour: latestGarden.constructions?.tour || 0,
+    brouette: latestGarden.constructions?.brouette || 0,
+  };
+  const mergedSkins = {
+    roof: new Set(['slate', ...(latestGarden.unlockedSkins?.roof || [])]),
+    windows: new Set(['classic', ...(latestGarden.unlockedSkins?.windows || [])]),
+    shed: new Set(['normal', ...(latestGarden.unlockedSkins?.shed || [])]),
+  };
+  for (const d of respAll.docs) {
+    const g = d.data?.kidsGarden;
+    if (g && typeof g === 'object') {
+      if (Array.isArray(g.album)) mergedAlbum = mergeByTimestamp(mergedAlbum, g.album);
+      if (Array.isArray(g.badges)) mergedBadges = mergeByTimestamp(mergedBadges, g.badges);
+      if ((g.updatedAt || 0) > (latestGarden.updatedAt || 0)) {
+        latestGarden = g;
+      }
+      if (typeof g.noueStage === 'number') mergedNoue = Math.max(mergedNoue, g.noueStage);
+      if (g.constructions) {
+        mergedConstructions.toboggan = Math.max(mergedConstructions.toboggan, g.constructions.toboggan || 0);
+        mergedConstructions.tour = Math.max(mergedConstructions.tour, g.constructions.tour || 0);
+        mergedConstructions.brouette = Math.max(mergedConstructions.brouette, g.constructions.brouette || 0);
+      }
+      (g.unlockedSkins?.roof || []).forEach((s) => mergedSkins.roof.add(s));
+      (g.unlockedSkins?.windows || []).forEach((s) => mergedSkins.windows.add(s));
+      (g.unlockedSkins?.shed || []).forEach((s) => mergedSkins.shed.add(s));
+    }
+  }
+  const mergedKidsGarden = {
+    ...latestGarden,
+    waterDrops: typeof latestGarden.waterDrops === 'number' ? latestGarden.waterDrops : 2,
+    noueStage: latestGarden.noueStage ?? mergedNoue,
+    constructions: latestGarden.constructions || mergedConstructions,
+    unlockedSkins: {
+      roof: Array.from(mergedSkins.roof),
+      windows: Array.from(mergedSkins.windows),
+      shed: Array.from(mergedSkins.shed),
+    },
+    album: mergedAlbum,
+    badges: mergedBadges,
+    updatedAt: latestGarden.updatedAt || Date.now(),
+  };
+
   // 5. Fusionne TOUTES les semaines programmées (passées, en cours, futures) par horodatage
   const mergedWeeks = { ...(workingState.weeks || {}) };
   if (workingState.week?.mondayIso) {
@@ -730,7 +827,7 @@ export async function syncWithGoogleDrive(state, { cleanupDuplicates = false } =
     driveAdapter.writeJsonFile(
       folderId,
       'responsibilities.json',
-      { updated_at: now, ...workingState.responsibilities },
+      { updated_at: now, ...workingState.responsibilities, kidsGarden: mergedKidsGarden },
       keepIds.resp
     ),
     driveAdapter.writeJsonFile(
@@ -751,6 +848,7 @@ export async function syncWithGoogleDrive(state, { cleanupDuplicates = false } =
         chantierShopping: mergedChantierShopping,
         chantierTodos: mergedChantierTodos,
         customFolders: cleanCustomFolders,
+        personalMemos: sharedPersonalMemosDrive,
         medications: mergedMedications,
         quotes: mergedQuotes,
         notes: mergedNotes,
@@ -809,6 +907,8 @@ export async function syncWithGoogleDrive(state, { cleanupDuplicates = false } =
     nextState: {
       ...workingState,
       familyMembers: activeMembers,
+      kidsGarden: mergedKidsGarden,
+      personalMemos: mergedPersonalMemosLocal,
       recipes: cleanRecipes,
       week: mergedWeek,
       weeks: mergedWeeks,

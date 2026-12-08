@@ -20,6 +20,7 @@ import {
   THEMES_META,
 } from '../data/initialState';
 import { testGeminiKey } from '../engine/aiAssistant';
+import { normalizeKidsGarden } from '../data/gardenCatalog';
 import { driveAdapter } from '../storage/StorageAdapter';
 
 const MOTIFS_LIST = [
@@ -41,11 +42,13 @@ export function SettingsModal({
   onOpenMascotGallery,
   onOpenMissionsModal,
   onEnterKidsMode,
+  onUpdateGarden,
   onClose,
   notify,
 }) {
   const { settings } = state;
   const members = getFamilyMembers(state.familyMembers);
+  const [gardenResetConfirm, setGardenResetConfirm] = useState(false);
   const [membersDraft, setMembersDraft] = useState(() => members.map((m) => ({ ...m })));
   const [busy, setBusy] = useState(false);
   const [testingKey, setTestingKey] = useState(false);
@@ -86,7 +89,9 @@ export function SettingsModal({
     try {
       if (!driveAdapter.isConnected() || forceConsent) {
         driveAdapter.signOut();
-        await driveAdapter.signIn(settings.googleClientId, forceConsent);
+        await driveAdapter.signIn(settings.googleClientId, forceConsent, {
+          oauthRedirectUrl: settings.oauthRedirectUrl,
+        });
       }
       const stats = await onSyncDrive();
       const extra = stats?.uploadedPhotos
@@ -107,7 +112,9 @@ export function SettingsModal({
     setBusy(true);
     try {
       if (!driveAdapter.isConnected()) {
-        await driveAdapter.signIn(settings.googleClientId, true);
+        await driveAdapter.signIn(settings.googleClientId, true, {
+          oauthRedirectUrl: settings.oauthRedirectUrl,
+        });
       }
       const stats = await onCleanupDriveDuplicates();
       notify(
@@ -503,6 +510,100 @@ export function SettingsModal({
           </div>
         </div>
 
+        {/* Paramètres Maison Zinzine & Potager Collectif (accès direct parents) */}
+        {onUpdateGarden && (() => {
+          const g = normalizeKidsGarden(state.kidsGarden);
+          return (
+            <div className="card-warm" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+                <div>
+                  <div className="field-label" style={{ margin: 0 }}>🏡 Maison Zinzine &amp; Potager Collectif</div>
+                  <div style={{ fontSize: '0.78rem', color: 'var(--muted)', marginTop: 2 }}>
+                    Cagnotte actuelle : <strong>💧 {g.waterDrops} goutte{g.waterDrops > 1 ? 's' : ''}</strong> · Noue niv. {g.noueStage}/4
+                  </div>
+                </div>
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                  {[1, 5, 10].map((amt) => (
+                    <button
+                      key={amt}
+                      type="button"
+                      className="btn btn-primary btn-xs"
+                      onClick={() => {
+                        onUpdateGarden((prev) => {
+                          const cur = normalizeKidsGarden(prev);
+                          return { ...cur, waterDrops: cur.waterDrops + amt };
+                        });
+                        notify(`💧 +${amt} goutte${amt > 1 ? 's' : ''} ajoutée${amt > 1 ? 's' : ''} à la Maison Zinzine !`);
+                      }}
+                    >
+                      +{amt} 💧
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {!gardenResetConfirm ? (
+                <div style={{ display: 'flex', justifyContent: 'flex-start' }}>
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-xs"
+                    onClick={() => setGardenResetConfirm(true)}
+                  >
+                    🔄 Remettre la Maison Zinzine à 0
+                  </button>
+                </div>
+              ) : (
+                <div
+                  style={{
+                    padding: 10,
+                    borderRadius: 12,
+                    border: '1.5px solid var(--terracotta)',
+                    background: 'var(--surface)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 8,
+                  }}
+                >
+                  <div style={{ fontSize: '0.8rem', color: 'var(--ink)' }}>
+                    Tout remettre à zéro (terrain nu, 0 plantes, 0 constructions, 2 💧 de départ) ? Les badges et l’Album du Petit Critique sont conservés.
+                  </div>
+                  <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+                    <button
+                      type="button"
+                      className="btn btn-outline btn-xs"
+                      onClick={() => setGardenResetConfirm(false)}
+                    >
+                      Annuler
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-accent btn-xs"
+                      onClick={() => {
+                        onUpdateGarden((prev) => {
+                          const cur = normalizeKidsGarden(prev);
+                          return {
+                            ...cur,
+                            waterDrops: 2,
+                            noueStage: 0,
+                            plots: [null, null, null, null, null],
+                            constructions: { toboggan: 0, tour: 0, brouette: 0 },
+                            unlockedSkins: { roof: ['slate'], windows: ['classic'], shed: ['normal'] },
+                            activeSkins: { roof: 'slate', windows: 'classic', shed: 'normal' },
+                          };
+                        });
+                        setGardenResetConfirm(false);
+                        notify('🌱 Maison Zinzine remise à 0 — prête pour une nouvelle aventure !');
+                      }}
+                    >
+                      Oui, remettre à 0
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          );
+        })()}
+
         {/* Stockage Google Drive Maison/ (anti-doublons & photos séparées) */}
         <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           <div className="section-head">
@@ -544,6 +645,22 @@ export function SettingsModal({
               value={settings.googleClientId}
               onChange={(e) => onUpdateSettings({ googleClientId: e.target.value })}
             />
+          </div>
+          <div>
+            <label className="field-label" htmlFor="set-oauth-redirect">
+              URL de votre PWA (redirection OAuth pour l’APK Android)
+            </label>
+            <input
+              id="set-oauth-redirect"
+              className="input"
+              placeholder="https://votre-pseudo.github.io/votre-depot/oauth-callback.html"
+              value={settings.oauthRedirectUrl || ''}
+              onChange={(e) => onUpdateSettings({ oauthRedirectUrl: e.target.value })}
+            />
+            <div style={{ fontSize: '0.72rem', color: 'var(--muted)', marginTop: 3 }}>
+              Pour l’APK Android : ajoutez exactement cette URL dans Google Cloud Console → Identifiants →{' '}
+              <strong>URI de redirection autorisés</strong> (connexion fluide via Chrome Custom Tab).
+            </div>
           </div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <button
@@ -608,7 +725,7 @@ export function SettingsModal({
             </div>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingTop: 6, borderTop: '1px solid var(--border)' }}>
-            <span>Version <strong>v0.9.2</strong> · Code source anonymisé &amp; Profil familial privé sur Drive (<code>Maison/family_profile.json</code>)</span>
+            <span>Version <strong>v1.1.1</strong> · Maison Zinzine vivante (boucle vidéo Niveau 0 + WebP ultra-fluide), Widgets Android, Dictée flottante &amp; OAuth Chrome Custom Tab</span>
             <button
               type="button"
               className="btn btn-outline btn-xs"

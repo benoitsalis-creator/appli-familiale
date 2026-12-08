@@ -8,6 +8,13 @@
     <link rel="icon" type="image/svg+xml" href="./icon.svg" />
     <link rel="manifest" href="./manifest.webmanifest" />
     <title>L'Appli Familiale — Repas, Maison &amp; Envies</title>
+    <script>
+      (function () {
+        if (window.location.hash && window.location.hash.indexOf('state=appli_native_oauth') !== -1) {
+          window.location.replace('fr.applifamiliale.maison://oauth-callback' + window.location.hash);
+        }
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

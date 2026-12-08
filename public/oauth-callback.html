@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Connexion Google Drive — L’Appli Familiale</title>
+    <style>
+      body {
+        font-family: system-ui, -apple-system, sans-serif;
+        background: #FAF7F2;
+        color: #2B2520;
+        display: flex;
+        min-height: 100vh;
+        margin: 0;
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+        text-align: center;
+      }
+      .card {
+        background: #FFFDF9;
+        border: 2px solid #C5A467;
+        border-radius: 20px;
+        padding: 24px;
+        max-width: 360px;
+      }
+      a.btn {
+        display: inline-block;
+        margin-top: 14px;
+        padding: 12px 20px;
+        border-radius: 999px;
+        background: #3F6255;
+        color: #FAF7F2;
+        text-decoration: none;
+        font-weight: 700;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="card">
+      <h2>🏡 Retour dans L’Appli Familiale…</h2>
+      <p>La connexion Google Drive est validée. Touchez le bouton ci-dessous si l’appli ne s’ouvre pas automatiquement.</p>
+      <a id="retour" class="btn" href="fr.applifamiliale.maison://oauth-callback">Ouvrir L’Appli Familiale</a>
+    </div>
+    <script>
+      (function () {
+        var target = 'fr.applifamiliale.maison://oauth-callback' + (window.location.hash || window.location.search || '');
+        var link = document.getElementById('retour');
+        if (link) link.setAttribute('href', target);
+        window.location.replace(target);
+      })();
+    </script>
+  </body>
+</html>

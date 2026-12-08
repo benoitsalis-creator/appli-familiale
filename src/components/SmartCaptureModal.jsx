@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Camera, Check, FolderPlus, Mic, MicOff, ScanText, Sparkles, Trash2, X } from 'lucide-react';
+import { getParentsMembers } from '../data/initialState';
 import { ocrBillPhoto } from '../engine/aiAssistant';
 import { compressImageFile } from '../engine/mealEngine';
 import { CAPTURE_TARGETS, classifySmartCapture, guessFolderIcon } from '../engine/smartCapture';
@@ -469,6 +470,34 @@ export function SmartCaptureModal({
                     )}
                   </div>
                 )}
+
+                {/* Si Mémo personnel Parent 1 / Parent 2 : choix du parent et du sous-dossier */}
+                {it.target === 'personal_memo' && (() => {
+                  const parents = getParentsMembers(familyMembers);
+                  const curOwner = it.meta?.ownerId === 'parent2' ? 'parent2' : 'parent1';
+                  return (
+                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                      {parents.map((p) => (
+                        <button
+                          key={p.id}
+                          type="button"
+                          className={`chip ${curOwner === p.id ? 'active' : ''}`}
+                          style={{ fontSize: '0.72rem', padding: '3px 8px' }}
+                          onClick={() => updateItemMeta(it.id, { ownerId: p.id })}
+                        >
+                          {p.emoji} {p.name}
+                        </button>
+                      ))}
+                      <input
+                        className="input"
+                        style={{ flex: '1 1 120px', padding: '5px 8px', fontSize: '0.8rem' }}
+                        placeholder="Sous-dossier (Travail, Perso…)"
+                        value={it.meta?.folderName || ''}
+                        onChange={(e) => updateItemMeta(it.id, { folderName: e.target.value })}
+                      />
+                    </div>
+                  );
+                })()}
 
                 <input
                   className="input"

@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Check, Lock, Play, RotateCcw, Sparkles, Volume2, X } from 'lucide-react';
 import {
+  ATTITUDE_BADGES,
   DEFAULT_EVENING_STEPS,
   formatKidsNames,
   getFamilyMembers,
   getKidsMembers,
+  SENSATION_STICKERS,
   WEEK_SLOTS_TEMPLATE,
 } from '../data/initialState';
 import {
@@ -13,6 +15,7 @@ import {
   getTomorrowSlotKey,
   speakMealFrench,
 } from '../engine/mealEngine';
+import { MaisonZinzineGarden } from './MaisonZinzineGarden';
 
 const PARENT_CHALLENGES = [
   { q: '7 × 4', a: '28' },
@@ -26,7 +29,7 @@ const PARENT_CHALLENGES = [
 const RATING_CHOICES = [
   { val: 3, emoji: '😍', label: 'J’adore !' },
   { val: 2, emoji: '🙂', label: 'Bien' },
-  { val: 1, emoji: '😐', label: 'Bof' },
+  { val: 1, emoji: '🌱', label: 'Plus grand !' },
 ];
 
 export function KidsTabletView({
@@ -35,6 +38,9 @@ export function KidsTabletView({
   motifBg,
   onToggleMission,
   onRateRecipe,
+  onAddCriticSticker,
+  onAwardAttitudeBadge,
+  onUpdateGarden,
   onTriggerMascot,
   onOpenMascotGallery,
   onExitKidsMode,
@@ -363,7 +369,7 @@ export function KidsTabletView({
                               flexDirection: 'column',
                               alignItems: 'center',
                               gap: 2,
-                              fontSize: '0.78rem',
+                              fontSize: '0.74rem',
                               fontWeight: 600,
                             }}
                           >
@@ -373,6 +379,24 @@ export function KidsTabletView({
                         );
                       })}
                     </div>
+                    {onAddCriticSticker && (
+                      <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', paddingTop: 2 }}>
+                        {SENSATION_STICKERS.slice(0, 5).map((st) => (
+                          <button
+                            key={st.id}
+                            type="button"
+                            className="chip"
+                            style={{ fontSize: '0.72rem', padding: '3px 7px' }}
+                            onClick={() => {
+                              onAddCriticSticker(todayRecipe, kid.id, st.id);
+                              onTriggerMascot?.('celebrate');
+                            }}
+                          >
+                            {st.emoji} {st.label}
+                          </button>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 );
               })}
@@ -631,6 +655,107 @@ export function KidsTabletView({
             </div>
           )}
         </section>
+
+        {/* 5. Potager Collectif & Maison Zinzine (100 % coopératif) + Badges d'Attitude + Album du Petit Critique */}
+        {(() => {
+          const garden = state.kidsGarden || { waterDrops: 2, album: [], badges: [] };
+          return (
+            <section className="card" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+              <div>
+                <h2 className="serif" style={{ margin: 0, fontSize: '1.35rem', color: 'var(--primary)' }}>
+                  🏡 Le Potager Collectif &amp; la Maison Zinzine
+                </h2>
+                <p style={{ margin: '2px 0 0', fontSize: '0.84rem', color: 'var(--muted)' }}>
+                  Touchez le jardin pour rigoler, ou ouvrez l’Atelier Magique avec vos Gouttes Magiques !
+                </p>
+              </div>
+
+              <MaisonZinzineGarden
+                gardenState={garden}
+                onUpdateGarden={onUpdateGarden}
+              />
+
+              {/* 4 Badges d'Attitude (jamais sur la quantité mangée !) */}
+              <div>
+                <div style={{ fontWeight: 700, fontSize: '0.92rem', color: 'var(--primary)', marginBottom: 8 }}>
+                  🏅 Débloquer un Badge d’Attitude (+1 💧 pour le potager)
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 8 }}>
+                  {ATTITUDE_BADGES.map((b) => {
+                    const count = (garden.badges || []).filter((x) => x.badgeId === b.id).length;
+                    return (
+                      <button
+                        key={b.id}
+                        type="button"
+                        className="card-warm"
+                        style={{
+                          padding: '11px 12px',
+                          textAlign: 'left',
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: 10,
+                          border: '1.5px solid var(--border)',
+                        }}
+                        onClick={() => {
+                          onAwardAttitudeBadge?.(b.id);
+                          onTriggerMascot?.('celebrate');
+                          speakMealFrench(`Bravo ! Badge ${b.title} ! Le potager a reçu une goutte d'eau !`);
+                        }}
+                      >
+                        <span style={{ fontSize: '1.8rem', lineHeight: 1 }}>{b.emoji}</span>
+                        <div style={{ flex: 1 }}>
+                          <div style={{ fontWeight: 700, fontSize: '0.9rem', color: 'var(--ink)' }}>
+                            {b.title} {count > 0 && <span style={{ color: 'var(--primary)' }}>×{count}</span>}
+                          </div>
+                          <div style={{ fontSize: '0.74rem', color: 'var(--muted)', lineHeight: 1.3 }}>{b.desc}</div>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Album du Petit Critique */}
+              {(garden.album || []).length > 0 && (
+                <div>
+                  <div style={{ fontWeight: 700, fontSize: '0.92rem', color: 'var(--primary)', marginBottom: 8 }}>
+                    📒 Album du « Petit Critique » ({garden.album.length} fiche{garden.album.length > 1 ? 's' : ''})
+                  </div>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 8 }}>
+                    {garden.album.slice(0, 8).map((entry) => {
+                      const kid = memberById.get(entry.childId);
+                      const stickerMeta = SENSATION_STICKERS.find((s) => s.id === entry.stickerId);
+                      return (
+                        <div
+                          key={entry.id}
+                          className="card-warm"
+                          style={{ padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: 4 }}
+                        >
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700, fontSize: '0.88rem' }}>
+                            <span>{entry.icon || '🍽️'}</span>
+                            <span>{entry.title}</span>
+                          </div>
+                          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', fontSize: '0.76rem' }}>
+                            {kid && (
+                              <span className="pill" style={{ padding: '2px 7px', fontSize: '0.72rem' }}>
+                                {kid.emoji} {kid.name}
+                              </span>
+                            )}
+                            {stickerMeta && (
+                              <span className="pill pill-accent" style={{ padding: '2px 7px', fontSize: '0.72rem' }}>
+                                {stickerMeta.emoji} {stickerMeta.label}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </section>
+          );
+        })()}
       </main>
 
       {/* Modale de déverrouillage parental */}

@@ -11,12 +11,14 @@ import {
 } from 'lucide-react';
 import {
   ageTagForMember,
+  ATTITUDE_BADGES,
   createEmptyRatings,
   formatFamilyNames,
   formatKidsNames,
   getFamilyMembers,
   getKidsMembers,
   getMotifBackground,
+  SENSATION_STICKERS,
   WEEK_SLOTS_TEMPLATE,
 } from './data/initialState';
 import {
@@ -35,6 +37,8 @@ import {
 } from './engine/mealEngine';
 import { ocrRecipePhoto, prefillIngredientsBatch } from './engine/aiAssistant';
 import { importRecipeFromUrl } from './engine/recipeImporter';
+import { drainPendingNativeCaptures, syncNativeHomeWidget } from './native/widgetBridge';
+import { classifyLocalCapture } from './engine/smartCapture';
 import { buildWeekIcsFile } from './storage/GoogleDriveAdapter';
 import { putPhotoLocal } from './storage/photoStore';
 import {
@@ -87,12 +91,12 @@ export default function App() {
   const [showSmartCapture, setShowSmartCapture] = useState(() => {
     const params = new URLSearchParams(window.location.search);
     const a = params.get('action');
-    return a === 'quick-capture' || a === 'voice';
+    return a === 'quick-capture' || a === 'voice' || a === 'capture';
   });
   const [smartCaptureAutoStart, setSmartCaptureAutoStart] = useState(() => {
     const params = new URLSearchParams(window.location.search);
     const a = params.get('action');
-    return a === 'quick-capture' || a === 'voice';
+    return a === 'quick-capture' || a === 'voice' || a === 'capture';
   });
   const [smartCaptureInitialText, setSmartCaptureInitialText] = useState('');
   const [currentWeekKey] = useState(() => toWeekKey());
@@ -128,10 +132,25 @@ export default function App() {
     toastTimer.current = setTimeout(() => setToast(''), 4000);
   };
 
-  // Persistance locale instantanée (hors-ligne)
+  // Persistance locale hors-ligne (debounced 250ms pour éviter les micro-latences au tap sur mobile)
+  const latestStateRef = useRef(state);
+  latestStateRef.current = state;
   useEffect(() => {
-    saveLocalState(state);
+    const id = setTimeout(() => {
+      saveLocalState(latestStateRef.current);
+    }, 250);
+    return () => clearTimeout(id);
   }, [state]);
+
+  useEffect(() => {
+    const flushNow = () => saveLocalState(latestStateRef.current);
+    window.addEventListener('pagehide', flushNow);
+    window.addEventListener('beforeunload', flushNow);
+    return () => {
+      window.removeEventListener('pagehide', flushNow);
+      window.removeEventListener('beforeunload', flushNow);
+    };
+  }, []);
 
   // Applique le thème visuel sur le document
   useEffect(() => {
@@ -1625,6 +1644,45 @@ export default function App() {
           });
           folder.updatedAt = now;
           lastTab = 'wishlist'; lastSub = 'folders';
+        } else if (it.target === 'personal_memo') {
+          const ownerId = m.ownerId === 'parent2' ? 'parent2' : 'parent1';
+          const folderName = (m.folderName || 'Perso').trim();
+          const ownerList = [...(next.personalMemos?.[ownerId] || [])];
+          let targetIdx = ownerList.findIndex(
+            (f) => f.name.trim().toLowerCase() === folderName.toLowerCase()
+          );
+          if (targetIdx === -1) {
+            ownerList.push({
+              id: `pm-${ownerId}-${uid}`,
+              name: folderName,
+              icon: m.folderIcon || (/travail|boulot|pro/i.test(folderName) ? '💼' : '✨'),
+              privateLocal: /travail|boulot|pro/i.test(folderName),
+              items: [],
+              updatedAt: now,
+            });
+            targetIdx = ownerList.length - 1;
+          }
+          const targetFolder = {
+            ...ownerList[targetIdx],
+            items: [
+              {
+                id: `pmi-${uid}`,
+                title: it.title,
+                detail: m.detail || '',
+                done: false,
+                updatedAt: now,
+              },
+              ...(ownerList[targetIdx].items || []),
+            ],
+            updatedAt: now,
+          };
+          ownerList[targetIdx] = targetFolder;
+          next.personalMemos = {
+            ...(next.personalMemos || {}),
+            [ownerId]: ownerList,
+          };
+          lastTab = 'wishlist';
+          lastSub = ownerId === 'parent2' ? 'memo_p2' : 'memo_p1';
         } else if (it.target === 'medication') {
           const kidsList = getKidsMembers(prev.familyMembers);
           next.wishlist.medications.unshift({
@@ -1895,6 +1953,245 @@ export default function App() {
     }));
   };
 
+  const handleAddPersonalMemoFolder = (ownerId, name, icon = '📁', privateLocal = true) => {
+    const clean = String(name || '').trim();
+    if (!clean) return null;
+    const id = `pm-${ownerId}-${Date.now()}`;
+    setState((prev) => {
+      const list = prev.personalMemos?.[ownerId] || [];
+      return {
+        ...prev,
+        personalMemos: {
+          ...(prev.personalMemos || {}),
+          [ownerId]: [
+            ...list,
+            { id, name: clean, icon, privateLocal: Boolean(privateLocal), items: [], updatedAt: Date.now() },
+          ],
+        },
+      };
+    });
+    notify(`Sous-dossier « ${clean} » créé ${privateLocal ? '🔒 (privé local)' : '☁️'} !`);
+    return id;
+  };
+
+  const handleTogglePersonalMemoPrivacy = (ownerId, folderId) => {
+    setState((prev) => ({
+      ...prev,
+      personalMemos: {
+        ...(prev.personalMemos || {}),
+        [ownerId]: (prev.personalMemos?.[ownerId] || []).map((f) =>
+          f.id === folderId ? { ...f, privateLocal: !f.privateLocal, updatedAt: Date.now() } : f
+        ),
+      },
+    }));
+    notify('Confidentialité du sous-dossier mise à jour ✓');
+  };
+
+  const handleDeletePersonalMemoFolder = (ownerId, folderId) => {
+    setState((prev) => ({
+      ...prev,
+      personalMemos: {
+        ...(prev.personalMemos || {}),
+        [ownerId]: (prev.personalMemos?.[ownerId] || []).filter((f) => f.id !== folderId),
+      },
+    }));
+    notify('Sous-dossier supprimé.');
+  };
+
+  const handleAddPersonalMemoItem = (ownerId, folderId, item) => {
+    setState((prev) => ({
+      ...prev,
+      personalMemos: {
+        ...(prev.personalMemos || {}),
+        [ownerId]: (prev.personalMemos?.[ownerId] || []).map((f) =>
+          f.id === folderId
+            ? {
+                ...f,
+                items: [
+                  {
+                    id: `pmi-${Date.now()}`,
+                    title: item.title,
+                    detail: item.detail || '',
+                    done: false,
+                    updatedAt: Date.now(),
+                  },
+                  ...(f.items || []),
+                ],
+                updatedAt: Date.now(),
+              }
+            : f
+        ),
+      },
+    }));
+  };
+
+  const handleUpdatePersonalMemoItem = (ownerId, folderId, itemId, patch) => {
+    setState((prev) => ({
+      ...prev,
+      personalMemos: {
+        ...(prev.personalMemos || {}),
+        [ownerId]: (prev.personalMemos?.[ownerId] || []).map((f) =>
+          f.id === folderId
+            ? {
+                ...f,
+                items: (f.items || []).map((it) =>
+                  it.id === itemId ? { ...it, ...patch, updatedAt: Date.now() } : it
+                ),
+                updatedAt: Date.now(),
+              }
+            : f
+        ),
+      },
+    }));
+  };
+
+  const handleDeletePersonalMemoItem = (ownerId, folderId, itemId) => {
+    setState((prev) => ({
+      ...prev,
+      personalMemos: {
+        ...(prev.personalMemos || {}),
+        [ownerId]: (prev.personalMemos?.[ownerId] || []).map((f) =>
+          f.id === folderId
+            ? {
+                ...f,
+                items: (f.items || []).filter((it) => it.id !== itemId),
+                updatedAt: Date.now(),
+              }
+            : f
+        ),
+      },
+    }));
+  };
+
+  const handleSpendJoker = (kidId) => {
+    if (!kidId) return;
+    mutateWeek(selectedWeekKey, (wk) => {
+      const curJokers = { enfant1: 1, enfant2: 1, ...(wk.jokers || {}) };
+      const nextVal = Math.max(0, (curJokers[kidId] ?? 1) - 1);
+      return {
+        ...wk,
+        jokers: { ...curJokers, [kidId]: nextVal },
+        updatedAt: Date.now(),
+      };
+    });
+    const kid = getFamilyMembers(stateRef.current?.familyMembers).find((m) => m.id === kidId);
+    notify(`🃏 Jeton « Pouvoir Repas » utilisé par ${kid?.name || 'Enfant'} (0 étoile perdue au bocal !)`);
+  };
+
+  const handleAddCriticSticker = (recipe, childId, stickerId) => {
+    if (!recipe) return;
+    const stickerMeta = SENSATION_STICKERS.find((s) => s.id === stickerId);
+    setState((prev) => {
+      const g = prev.kidsGarden || { waterDrops: 1, album: [], badges: [] };
+      const entry = {
+        id: `alb-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+        recipeId: recipe.id,
+        title: recipe.title,
+        icon: recipe.icon || '🍽️',
+        childId,
+        stickerId,
+        date: new Date().toISOString().slice(0, 10),
+        updatedAt: Date.now(),
+      };
+      return {
+        ...prev,
+        kidsGarden: {
+          ...g,
+          waterDrops: (g.waterDrops ?? 1) + 1,
+          album: [entry, ...(g.album || [])].slice(0, 60),
+        },
+      };
+    });
+    notify(`${stickerMeta?.emoji || '⭐'} Sticker « ${stickerMeta?.label || 'Bravo'} » collé dans l’Album ! +1 💧 pour le Potager !`);
+  };
+
+  const handleAwardAttitudeBadge = (badgeId) => {
+    const badgeMeta = ATTITUDE_BADGES.find((b) => b.id === badgeId);
+    setState((prev) => {
+      const g = prev.kidsGarden || { waterDrops: 1, album: [], badges: [] };
+      const entry = {
+        id: `bdg-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+        badgeId,
+        date: new Date().toISOString().slice(0, 10),
+        updatedAt: Date.now(),
+      };
+      return {
+        ...prev,
+        kidsGarden: {
+          ...g,
+          waterDrops: (g.waterDrops ?? 1) + 1,
+          badges: [entry, ...(g.badges || [])].slice(0, 100),
+        },
+      };
+    });
+    notify(`🏅 Badge « ${badgeMeta?.title || 'Bravo'} » débloqué ! +1 💧 pour le Potager collectif !`);
+  };
+
+  const handleUpdateGarden = (updater) => {
+    setState((prev) => {
+      const nextGarden =
+        typeof updater === 'function' ? updater(prev.kidsGarden) : { ...(prev.kidsGarden || {}), ...updater };
+      return {
+        ...prev,
+        kidsGarden: {
+          ...nextGarden,
+          updatedAt: Date.now(),
+        },
+      };
+    });
+  };
+
+  // Synchronise en silence le widget d'écran d'accueil Android natif (APK Capacitor, debounced 400ms)
+  useEffect(() => {
+    const id = setTimeout(() => {
+      syncNativeHomeWidget(state, todayWeek);
+    }, 400);
+    return () => clearTimeout(id);
+  }, [state, todayWeek]);
+
+  // Récupère les dictées rapides enregistrées depuis le widget micro Android (sans ouvrir l'appli)
+  useEffect(() => {
+    let active = true;
+    const absorbPending = async () => {
+      const pending = await drainPendingNativeCaptures();
+      if (!active || !pending.length) return;
+      const allItems = [];
+      for (const entry of pending) {
+        const rawText = String(entry?.text || '').trim();
+        if (!rawText) continue;
+        const parsed = classifyLocalCapture(rawText, state.wishlist?.customFolders || [], state.familyMembers);
+        if (parsed.length > 0) {
+          const override = entry?.targetOverride;
+          for (const it of parsed) {
+            allItems.push(override ? { ...it, target: override } : it);
+          }
+        } else {
+          allItems.push({
+            target: entry?.targetOverride || 'note',
+            title: rawText,
+            detail: '',
+          });
+        }
+      }
+      if (allItems.length > 0) {
+        handleCommitSmartCapture(allItems);
+        notify(`🎙️ ${allItems.length} dictée${allItems.length > 1 ? 's' : ''} du widget importée${allItems.length > 1 ? 's' : ''} !`);
+      }
+    };
+    absorbPending();
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') absorbPending();
+    };
+    window.addEventListener('focus', absorbPending);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      active = false;
+      window.removeEventListener('focus', absorbPending);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const handleEnterKidsMode = () => {
     updateSettings({ kidsTabletMode: true, mascotEnabled: true });
     setKidsMode(true);
@@ -1925,6 +2222,9 @@ export default function App() {
           motifBg={motifBg}
           onToggleMission={handleToggleMission}
           onRateRecipe={handleRateRecipe}
+          onAddCriticSticker={handleAddCriticSticker}
+          onAwardAttitudeBadge={handleAwardAttitudeBadge}
+          onUpdateGarden={handleUpdateGarden}
           onTriggerMascot={triggerMascot}
           onOpenMascotGallery={() => setShowMascotGallery(true)}
           onExitKidsMode={handleExitKidsMode}
@@ -2036,6 +2336,8 @@ export default function App() {
               onToggleMedicationDose={handleToggleMedicationDose}
               onOpenBabysitter={() => setShowBabysitter(true)}
               onOpenMissionsModal={(initialTab) => setMissionsModalTab(initialTab || 'rewards')}
+              onAwardAttitudeBadge={handleAwardAttitudeBadge}
+              onUpdateGarden={handleUpdateGarden}
               onTriggerMascot={triggerMascot}
             />
           )}
@@ -2126,6 +2428,12 @@ export default function App() {
               onAddCustomFolderItem={handleAddCustomFolderItem}
               onUpdateCustomFolderItem={handleUpdateCustomFolderItem}
               onDeleteCustomFolderItem={handleDeleteCustomFolderItem}
+              onAddPersonalMemoFolder={handleAddPersonalMemoFolder}
+              onTogglePersonalMemoPrivacy={handleTogglePersonalMemoPrivacy}
+              onDeletePersonalMemoFolder={handleDeletePersonalMemoFolder}
+              onAddPersonalMemoItem={handleAddPersonalMemoItem}
+              onUpdatePersonalMemoItem={handleUpdatePersonalMemoItem}
+              onDeletePersonalMemoItem={handleDeletePersonalMemoItem}
               onAddMedication={handleAddMedication}
               onUpdateMedication={handleUpdateMedication}
               onToggleMedicationDose={handleToggleMedicationDose}
@@ -2255,7 +2563,9 @@ export default function App() {
           recipes={state.recipes}
           families={state.families}
           familyMembers={state.familyMembers}
+          jokers={activeWeek.jokers || { enfant1: 1, enfant2: 1 }}
           settings={state.settings}
+          onSpendJoker={handleSpendJoker}
           onClose={() => setWheelSlotKey(null)}
           onSelectMeal={handleSelectMealFromWheel}
         />
@@ -2335,6 +2645,7 @@ export default function App() {
           onOpenMascotGallery={() => setShowMascotGallery(true)}
           onOpenMissionsModal={(initialTab) => setMissionsModalTab(initialTab || 'missions')}
           onEnterKidsMode={handleEnterKidsMode}
+          onUpdateGarden={handleUpdateGarden}
           onClose={() => setShowSettings(false)}
           notify={notify}
         />

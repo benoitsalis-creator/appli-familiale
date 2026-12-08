@@ -32,12 +32,47 @@ export class GoogleDriveAdapter {
     });
   }
 
-  async signIn(clientId, forceConsent = false) {
+  async signIn(clientId, forceConsent = false, options = {}) {
     if (!clientId || !clientId.trim()) {
       throw new Error(
         'Renseignez votre identifiant Client OAuth Google dans les Réglages pour activer la synchro Drive.'
       );
     }
+
+    // Sur APK Android natif (Capacitor), les popups GIS ouvrent des onglets Chrome isolés.
+    // On utilise donc un vrai Chrome Custom Tab + retour par lien profond vers l'APK !
+    const cap = typeof window !== 'undefined' ? window.Capacitor : null;
+    const nativeOAuth = cap?.Plugins?.NativeOAuth;
+    if (nativeOAuth && typeof nativeOAuth.startAuth === 'function') {
+      const redirectUri = String(options.oauthRedirectUrl || '').trim();
+      if (!redirectUri) {
+        throw new Error(
+          'Dans l’APK Android, renseignez d’abord « URL de votre PWA (redirection OAuth) » dans Réglages → Google Drive (puis ajoutez-la dans Google Cloud Console → URI de redirection autorisés).'
+        );
+      }
+      const params = new URLSearchParams({
+        client_id: clientId.trim(),
+        redirect_uri: redirectUri,
+        response_type: 'token',
+        scope: SCOPES,
+        include_granted_scopes: 'true',
+        state: 'appli_native_oauth',
+        prompt: forceConsent ? 'consent' : 'select_account',
+      });
+      const authUrl = `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`;
+      const res = await nativeOAuth.startAuth({ authUrl });
+      if (res?.error) {
+        throw new Error(res.error);
+      }
+      if (!res?.accessToken) {
+        throw new Error('Connexion annulée ou jeton Google non reçu.');
+      }
+      const expiresSec = Number(res.expiresIn || 3600);
+      this.accessToken = res.accessToken;
+      this.tokenExpiresAt = Date.now() + Math.max(60, expiresSec - 60) * 1000;
+      return true;
+    }
+
     await this.loadGisScript();
     return new Promise((resolve, reject) => {
       const tokenClient = window.google.accounts.oauth2.initTokenClient({

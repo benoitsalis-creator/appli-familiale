@@ -12,6 +12,7 @@ import {
   Plus,
   ScanText,
   Scissors,
+  Share2,
   ShoppingCart,
   Sparkles,
   Trash2,
@@ -795,6 +796,52 @@ export function RecipeDetailModal({
     );
   };
 
+  const handleShareRecipe = async () => {
+    const titleLine = `${form.icon || '🍽️'} ${form.title || 'Recette'} (${viewServings} pers.)`;
+    const timesLine = [
+      parsedTimings.prepTime ? `⏱️ Prépa : ${parsedTimings.prepTime}` : '',
+      parsedTimings.cookTime ? `🔥 Cuisson : ${parsedTimings.cookTime}` : '',
+    ]
+      .filter(Boolean)
+      .join(' · ');
+
+    const ratio = baseServings > 0 ? viewServings / baseServings : 1;
+    const ingLines = (form.ingredients || []).map((ing) => {
+      const q = scaleQuantity(ing.qty || '', ratio);
+      const qtyPart = [q, ing.unit].filter(Boolean).join(' ');
+      return `• ${ing.name}${qtyPart ? ` : ${qtyPart}` : ''}`;
+    });
+
+    const stepLines = (parsedTimings.steps || []).map((st, idx) => `${idx + 1}. ${st}`);
+
+    const text = [
+      titleLine,
+      timesLine,
+      ingLines.length > 0 ? `\n🥕 Ingrédients :\n${ingLines.join('\n')}` : '',
+      stepLines.length > 0 ? `\n👩‍🍳 Étapes :\n${stepLines.join('\n')}` : '',
+      form.source_url ? `\n🔗 Source : ${form.source_url}` : '',
+    ]
+      .filter(Boolean)
+      .join('\n');
+
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: form.title || 'Recette', text });
+        notify?.('📤 Recette partagée !');
+        return;
+      }
+    } catch (err) {
+      if (err?.name === 'AbortError') return;
+    }
+
+    try {
+      await navigator.clipboard.writeText(text);
+      notify?.('📋 Recette copiée ! Prête à coller dans un SMS, WhatsApp ou mail.');
+    } catch {
+      notify?.('Partage indisponible sur cet appareil.');
+    }
+  };
+
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal-sheet" onClick={(e) => e.stopPropagation()}>
@@ -830,7 +877,18 @@ export function RecipeDetailModal({
             </div>
           </div>
 
-          <div style={{ display: 'flex', gap: 6, flexShrink: 0, alignItems: 'center' }}>
+          <div style={{ display: 'flex', gap: 6, flexShrink: 0, alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+            {!isEditing && (
+              <button
+                type="button"
+                className="btn btn-outline btn-xs"
+                onClick={handleShareRecipe}
+                title="Partager cette recette par SMS, WhatsApp ou Mail"
+              >
+                <Share2 size={14} />
+                <span>Partager</span>
+              </button>
+            )}
             <button
               type="button"
               className={`btn btn-xs ${kitchenMode ? 'btn-primary' : 'btn-outline'}`}

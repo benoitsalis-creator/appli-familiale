@@ -16,9 +16,11 @@ import {
   RotateCcw,
   Sparkles,
   UtensilsCrossed,
+  X,
   Zap,
 } from 'lucide-react';
 import {
+  ATTITUDE_BADGES,
   DEFAULT_EVENING_STEPS,
   formatKidsNames,
   getFamilyMembers,
@@ -26,6 +28,7 @@ import {
 } from '../data/initialState';
 import { getSlotSelectedVariants, getTodaySlotKey, getTomorrowSlotKey, isMainDish } from '../engine/mealEngine';
 import { RatingStrip } from '../components/RatingStrip';
+import { MaisonZinzineGarden } from '../components/MaisonZinzineGarden';
 
 const PACE_LABELS = {
   rapide: '⚡ Rapide',
@@ -54,6 +57,8 @@ export function TodayView({
   onToggleMedicationDose,
   onOpenBabysitter,
   onOpenMissionsModal,
+  onAwardAttitudeBadge,
+  onUpdateGarden,
   onTriggerMascot,
 }) {
   const members = useMemo(() => getFamilyMembers(state.familyMembers), [state.familyMembers]);
@@ -61,6 +66,7 @@ export function TodayView({
 
   const [sosOpen, setSosOpen] = useState(false);
   const [sosOffset, setSosOffset] = useState(0);
+  const [gardenModalOpen, setGardenModalOpen] = useState(false);
 
   // Rappel sac d'école du jour (lundi=1 .. vendredi=5) + date locale ISO
   const [todayDayNum] = useState(() => new Date().getDay());
@@ -886,6 +892,90 @@ export function TodayView({
           </div>
         )}
       </section>
+
+      {/* Potager Collectif & Maison Zinzine + Badges d'Attitude */}
+      {onAwardAttitudeBadge && (() => {
+        const garden = state.kidsGarden || { waterDrops: 2, album: [], badges: [] };
+        const drops = garden.waterDrops ?? 2;
+        return (
+          <section className="card" aria-label="Potager collectif et Maison Zinzine" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <div className="section-head">
+              <div>
+                <h3 className="section-title" style={{ fontSize: '1.05rem', margin: 0 }}>
+                  🏡 Maison Zinzine &amp; Badges d’attitude
+                </h3>
+                <p className="section-sub" style={{ margin: '2px 0 0' }}>
+                  💧 {drops} goutte{drops > 1 ? 's' : ''} magique{drops > 1 ? 's' : ''} (coopération {kidsLabel})
+                </p>
+              </div>
+              <span className="pill pill-primary" style={{ fontSize: '0.75rem' }}>
+                📒 {garden.album?.length || 0} fiches
+              </span>
+            </div>
+
+            <MaisonZinzineGarden
+              gardenState={garden}
+              onUpdateGarden={onUpdateGarden}
+              compact
+              onOpenFullModal={() => setGardenModalOpen(true)}
+            />
+
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+              {ATTITUDE_BADGES.map((b) => (
+                <button
+                  key={b.id}
+                  type="button"
+                  className="chip"
+                  style={{ fontSize: '0.76rem', padding: '5px 10px' }}
+                  title={b.desc}
+                  onClick={() => {
+                    onAwardAttitudeBadge(b.id);
+                    onTriggerMascot?.('celebrate');
+                  }}
+                >
+                  <span>{b.emoji} {b.title}</span>
+                  <span style={{ opacity: 0.7 }}>+1💧</span>
+                </button>
+              ))}
+            </div>
+          </section>
+        );
+      })()}
+
+      {/* Modale plein écran interactive de la Maison Zinzine depuis Aujourd'hui */}
+      {gardenModalOpen && (
+        <div className="modal-backdrop" onClick={() => setGardenModalOpen(false)}>
+          <div
+            className="modal-sheet"
+            style={{ maxWidth: 820, maxHeight: '92vh', overflowY: 'auto' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="modal-head">
+              <div>
+                <h2 className="serif" style={{ margin: 0, fontSize: '1.2rem', color: 'var(--primary)' }}>
+                  🏡 Le Potager Collectif &amp; la Maison Zinzine
+                </h2>
+                <p style={{ margin: '2px 0 0', fontSize: '0.78rem', color: 'var(--muted)' }}>
+                  Touchez la scène pour déclencher les gags ou ouvrez l’Atelier Magique !
+                </p>
+              </div>
+              <button
+                type="button"
+                className="icon-btn"
+                onClick={() => setGardenModalOpen(false)}
+                aria-label="Fermer"
+              >
+                <X size={20} />
+              </button>
+            </div>
+            <MaisonZinzineGarden
+              gardenState={state.kidsGarden}
+              onUpdateGarden={onUpdateGarden}
+              isParentContext
+            />
+          </div>
+        </div>
+      )}
     </div>
   );
 }
