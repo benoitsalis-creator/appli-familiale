@@ -63,10 +63,14 @@ export function WheelRitualModal({
   const [spinning, setSpinning] = useState(false);
   const svgRef = useRef(null);
 
-  // 2. Gashapon (manivelle -> capsule -> 3 taps pour ouvrir)
+  // 2. Gashapon (manivelle rotative tactile 540° -> capsule -> 3 taps pour ouvrir)
   const [gashaPhase, setGashaPhase] = useState('idle'); // idle | capsule | opened
   const [gashaTaps, setGashaTaps] = useState(0);
   const [gashaPending, setGashaPending] = useState(null);
+  const [crankAngle, setCrankAngle] = useState(0); // angle visuel cumulé (deg)
+  const [crankProgress, setCrankProgress] = useState(0); // 0..540 deg
+  const crankBoxRef = useRef(null);
+  const crankDragRef = useRef({ active: false, lastRad: 0, moved: false, lastTickStep: 0 });
 
   // 3. Cloches de restaurant (3 cloches, on soulève celle qu'on veut)
   const [openedClocheIdx, setOpenedClocheIdx] = useState(null);
@@ -137,6 +141,9 @@ export function WheelRitualModal({
     setGashaPhase('idle');
     setGashaTaps(0);
     setGashaPending(null);
+    setCrankAngle(0);
+    setCrankProgress(0);
+    crankDragRef.current = { active: false, lastRad: 0, moved: false, lastTickStep: 0 };
     setOpenedClocheIdx(null);
     setPlinkoRunning(false);
     setPlinkoPos({ x: 130, y: 18 });
@@ -182,7 +189,35 @@ export function WheelRitualModal({
     }, 3350);
   };
 
-  // --- 2. Gashapon ---
+  // --- 2. Gashapon (manivelle rotative tactile + secours 1 tap pour les tout-petits) ---
+  const playCrankClick = () => {
+    try {
+      navigator.vibrate?.(16);
+    } catch {
+      // Ignore
+    }
+    if (!settings.wheelSound) return;
+    try {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return;
+      const ctx = new Ctx();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(520, ctx.currentTime);
+      osc.frequency.exponentialRampToValueAtTime(190, ctx.currentTime + 0.045);
+      gain.gain.setValueAtTime(0.14, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.05);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.055);
+      setTimeout(() => ctx.close?.(), 90);
+    } catch {
+      // Ignore audio block
+    }
+  };
+
   const handleGashaCrank = () => {
     if (wheelItems.length === 0) return;
     const winner = wheelItems[Math.floor(Math.random() * wheelItems.length)];
@@ -191,6 +226,68 @@ export function WheelRitualModal({
     setGashaPhase('capsule');
     setSelectedRecipe(null);
     if (settings.wheelSound) playWheelWinChime();
+    try {
+      navigator.vibrate?.([30, 40, 60]);
+    } catch {
+      // Ignore
+    }
+  };
+
+  const advanceGashaCrank = (deltaDeg, visualDeltaDeg) => {
+    setCrankAngle((a) => a + visualDeltaDeg);
+    setCrankProgress((prev) => {
+      const next = Math.min(540, prev + Math.abs(deltaDeg));
+      const step = Math.floor(next / 90);
+      if (step > crankDragRef.current.lastTickStep) {
+        crankDragRef.current.lastTickStep = step;
+        playCrankClick();
+      }
+      if (next >= 540 && prev < 540) {
+        crankDragRef.current.active = false;
+        setTimeout(() => handleGashaCrank(), 140);
+      }
+      return next;
+    });
+  };
+
+  const handleCrankPointerDown = (e) => {
+    const box = crankBoxRef.current;
+    if (!box) return;
+    const rect = box.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    const rad = Math.atan2(e.clientY - cy, e.clientX - cx);
+    crankDragRef.current.active = true;
+    crankDragRef.current.lastRad = rad;
+    crankDragRef.current.moved = false;
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+  };
+
+  const handleCrankPointerMove = (e) => {
+    if (!crankDragRef.current.active) return;
+    const box = crankBoxRef.current;
+    if (!box) return;
+    const rect = box.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    const rad = Math.atan2(e.clientY - cy, e.clientX - cx);
+    let diff = rad - crankDragRef.current.lastRad;
+    if (diff > Math.PI) diff -= Math.PI * 2;
+    if (diff < -Math.PI) diff += Math.PI * 2;
+    const deg = (diff * 180) / Math.PI;
+    if (Math.abs(deg) > 1.5 && Math.abs(deg) < 95) {
+      crankDragRef.current.lastRad = rad;
+      crankDragRef.current.moved = true;
+      advanceGashaCrank(Math.abs(deg), deg);
+    }
+  };
+
+  const handleCrankPointerUp = () => {
+    if (crankDragRef.current.active && !crankDragRef.current.moved) {
+      // Secours ultra-facile pour les tout-petits : un tap avance d'un tiers de tour !
+      advanceGashaCrank(135, 135);
+    }
+    crankDragRef.current.active = false;
   };
 
   const handleGashaTapCapsule = () => {
@@ -465,27 +562,172 @@ export function WheelRitualModal({
         {/* ==================== 2. DISTRIBUTEUR GASHAPON (Œuf Surprise) ==================== */}
         {mode === 'gashapon' && (
           <div className="card-warm" style={{ textAlign: 'center', padding: '18px 14px', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12 }}>
-            {gashaPhase === 'idle' && (
-              <>
-                <div style={{ fontSize: '3.6rem', lineHeight: 1 }}>🎰</div>
-                <div className="serif" style={{ fontSize: '1.1rem', color: 'var(--primary)' }}>
-                  Distributeur d’Œufs Surprises
-                </div>
-                <p style={{ margin: 0, fontSize: '0.8rem', color: 'var(--muted)' }}>
-                  {binomeMode && leaderKid
-                    ? `${leaderKid.emoji} ${leaderKid.name} tourne la grosse manivelle pour faire tomber la capsule !`
-                    : 'Tournez la manivelle pour faire tomber une capsule surprise !'}
-                </p>
-                <button
-                  type="button"
-                  className="btn btn-accent"
-                  style={{ padding: '14px 24px', fontSize: '1rem', borderRadius: 999 }}
-                  onClick={handleGashaCrank}
-                >
-                  🌀 Tourner la manivelle !
-                </button>
-              </>
-            )}
+            {gashaPhase === 'idle' && (() => {
+              const pct = Math.min(100, Math.round((crankProgress / 540) * 100));
+              const shakeX = Math.sin((crankAngle * Math.PI) / 45) * 3;
+              return (
+                <>
+                  {/* Mini dôme vitré rempli de capsules qui sautillent quand on tourne */}
+                  <div
+                    style={{
+                      width: 146,
+                      height: 62,
+                      borderRadius: '74px 74px 16px 16px',
+                      border: '2.5px solid var(--brass)',
+                      background: 'linear-gradient(180deg, rgba(255,255,255,0.85), rgba(246,238,224,0.95))',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: 6,
+                      boxShadow: 'inset 0 4px 10px rgba(255,255,255,0.8)',
+                      transform: `translateX(${shakeX.toFixed(1)}px)`,
+                    }}
+                  >
+                    {['🔴', '🟡', '🔵', '🟢', '🟣'].map((ball, i) => (
+                      <span
+                        key={i}
+                        style={{
+                          fontSize: '1.35rem',
+                          transform: `translateY(${Math.sin(((crankAngle + i * 70) * Math.PI) / 90) * 5}px)`,
+                          display: 'inline-block',
+                        }}
+                      >
+                        {ball}
+                      </span>
+                    ))}
+                  </div>
+
+                  <div className="serif" style={{ fontSize: '1.1rem', color: 'var(--primary)' }}>
+                    Distributeur d’Œufs Surprises
+                  </div>
+                  <p style={{ margin: 0, fontSize: '0.8rem', color: 'var(--muted)' }}>
+                    {binomeMode && leaderKid
+                      ? `${leaderKid.emoji} ${leaderKid.name} fait des cercles avec son doigt sur la manivelle !`
+                      : 'Fais des cercles avec ton doigt sur la manivelle (clac-clac !) ou tapote-la !'}
+                  </p>
+
+                  {/* Manivelle rotative tactile 360° (touch-action: none) */}
+                  <div
+                    ref={crankBoxRef}
+                    onPointerDown={handleCrankPointerDown}
+                    onPointerMove={handleCrankPointerMove}
+                    onPointerUp={handleCrankPointerUp}
+                    onPointerCancel={handleCrankPointerUp}
+                    role="slider"
+                    aria-label="Manivelle rotative Gashapon"
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-valuenow={pct}
+                    tabIndex={0}
+                    style={{
+                      width: 164,
+                      height: 164,
+                      borderRadius: '50%',
+                      touchAction: 'none',
+                      userSelect: 'none',
+                      cursor: 'grab',
+                      position: 'relative',
+                      background: `conic-gradient(var(--primary) ${pct * 3.6}deg, rgba(198,162,92,0.22) 0deg)`,
+                      padding: 10,
+                      boxShadow: 'var(--shadow-md)',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                  >
+                    <div
+                      style={{
+                        width: '100%',
+                        height: '100%',
+                        borderRadius: '50%',
+                        background: 'var(--surface)',
+                        border: '3px solid var(--brass)',
+                        position: 'relative',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                      }}
+                    >
+                      {/* Flèches circulaires discrètes */}
+                      <span
+                        style={{
+                          position: 'absolute',
+                          top: 8,
+                          fontSize: '0.7rem',
+                          fontWeight: 800,
+                          color: 'var(--muted)',
+                          pointerEvents: 'none',
+                        }}
+                      >
+                        ↻ {pct}%
+                      </span>
+
+                      {/* Bras de la manivelle qui tourne en temps réel */}
+                      <div
+                        style={{
+                          position: 'absolute',
+                          inset: 0,
+                          transform: `rotate(${crankAngle}deg)`,
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          pointerEvents: 'none',
+                        }}
+                      >
+                        {/* Barre dorée centrale */}
+                        <div
+                          style={{
+                            width: 112,
+                            height: 22,
+                            borderRadius: 999,
+                            background: 'linear-gradient(180deg, #E5B95C, #B98732)',
+                            border: '2px solid #7C581D',
+                            boxShadow: '0 3px 8px rgba(0,0,0,0.22)',
+                            position: 'relative',
+                          }}
+                        >
+                          {/* Gros pommeau rouge à agripper */}
+                          <div
+                            style={{
+                              position: 'absolute',
+                              right: -8,
+                              top: '50%',
+                              transform: 'translateY(-50%)',
+                              width: 34,
+                              height: 34,
+                              borderRadius: '50%',
+                              background: 'radial-gradient(circle at 32% 32%, #FF8A7A, #D6453A)',
+                              border: '2.5px solid #FAF7F2',
+                              boxShadow: '0 3px 8px rgba(0,0,0,0.28)',
+                            }}
+                          />
+                        </div>
+                        {/* Axe central */}
+                        <div
+                          style={{
+                            position: 'absolute',
+                            width: 24,
+                            height: 24,
+                            borderRadius: '50%',
+                            background: 'var(--primary)',
+                            border: '2px solid #FAF7F2',
+                          }}
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Bouton secours 1 tap pour les plus jeunes */}
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-xs"
+                    onClick={() => advanceGashaCrank(180, 180)}
+                  >
+                    🌀 Petit coup de pouce (+1/3 de tour)
+                  </button>
+                </>
+              );
+            })()}
 
             {gashaPhase === 'capsule' && (
               <>

@@ -475,6 +475,129 @@
   100% { opacity: 0; transform: translate(-50%, -50%) scale(2.4); }
 }
 
+/* v1.2 — Plante à Ballons Hélium (flotte légèrement dans le ciel !) */
+.garden-idle-helium {
+  animation: gardenHeliumFloat 3.9s ease-in-out infinite;
+}
+
+@keyframes gardenHeliumFloat {
+  0%, 100% { transform: translate3d(0, -14%, 0) rotate(-2.5deg); }
+  50% { transform: translate3d(0, -24%, 0) rotate(2.5deg); }
+}
+
+.garden-gag-float {
+  animation: gardenBalloonRise 1.15s cubic-bezier(0.22, 1.2, 0.36, 1) !important;
+}
+
+@keyframes gardenBalloonRise {
+  0% { transform: translate3d(0, -14%, 0) scale(1); }
+  45% { transform: translate3d(0, -48%, 0) scale(1.08) rotate(5deg); }
+  75% { transform: translate3d(0, -10%, 0) scale(0.95) rotate(-4deg); }
+  100% { transform: translate3d(0, -16%, 0) scale(1); }
+}
+
+/* Petits ballons hélium déco & ballons de missions Tour de Contrôle */
+.garden-balloon-bob {
+  animation: gardenBalloonBob var(--bal-dur, 3.6s) ease-in-out infinite;
+  transform-origin: bottom center;
+}
+
+@keyframes gardenBalloonBob {
+  0%, 100% { transform: translate3d(0, 0, 0) rotate(-4deg); }
+  50% { transform: translate3d(2px, -7px, 0) rotate(4deg); }
+}
+
+/* Citrouille-Discothèque en mode lecture musique */
+.garden-disco-playing {
+  animation: gardenDiscoDance 1.1s ease-in-out infinite !important;
+}
+
+@keyframes gardenDiscoDance {
+  0%, 100% { transform: scale(1) rotate(-3deg); filter: hue-rotate(0deg) brightness(1.05); }
+  50% { transform: scale(1.08) rotate(3deg); filter: hue-rotate(160deg) brightness(1.22); }
+}
+
+/* Canon à peinture : recul au tir */
+.garden-gag-paintball {
+  animation: gardenCannonRecoil 0.55s ease !important;
+}
+
+@keyframes gardenCannonRecoil {
+  0% { transform: scale(1) rotate(0deg); }
+  25% { transform: translate3d(-6px, 2px, 0) scale(1.1, 0.9) rotate(-7deg); }
+  65% { transform: translate3d(3px, -2px, 0) scale(0.96, 1.06) rotate(4deg); }
+  100% { transform: scale(1) rotate(0deg); }
+}
+
+/* Tache de peinture (splat) sur la scène */
+.garden-paint-splat {
+  position: absolute;
+  pointer-events: none;
+  z-index: 47;
+  transform: translate(-50%, -50%);
+  animation: gardenSplatPop 0.32s cubic-bezier(0.18, 1.4, 0.35, 1) forwards;
+}
+
+@keyframes gardenSplatPop {
+  0% { transform: translate(-50%, -50%) scale(0.15) rotate(-25deg); opacity: 0.4; }
+  100% { transform: translate(-50%, -50%) scale(1) rotate(var(--splat-rot, 0deg)); opacity: 0.92; }
+}
+
+/* Chorégraphie Plongeon de Papa dans la noue */
+.garden-papa-dive {
+  position: absolute;
+  width: 11%;
+  z-index: 49;
+  pointer-events: none;
+  animation: gardenPapaDiveArc 1.65s cubic-bezier(0.32, 0.05, 0.45, 1) forwards;
+}
+
+@keyframes gardenPapaDiveArc {
+  0%   { left: 42%; top: 62%; transform: scale(0.88) rotate(0deg); opacity: 0; }
+  14%  { left: 47%; top: 60%; transform: scale(0.95) rotate(8deg); opacity: 1; }
+  32%  { left: 53%; top: 56%; transform: scale(1.02) rotate(18deg); opacity: 1; }
+  52%  { left: 59%; top: 43%; transform: scale(1.08) rotate(170deg); opacity: 1; }
+  74%  { left: 64%; top: 68%; transform: scale(1.0) rotate(355deg); opacity: 1; }
+  88%  { left: 65%; top: 79%; transform: scale(0.72) rotate(365deg); opacity: 0.85; }
+  100% { left: 66%; top: 82%; transform: scale(0.45) rotate(365deg); opacity: 0; }
+}
+
+.garden-splash-plume {
+  position: absolute;
+  left: 65%;
+  top: 79%;
+  z-index: 51;
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+  animation: gardenSplashBurst 0.9s ease-out forwards;
+}
+
+@keyframes gardenSplashBurst {
+  0% { transform: translate(-50%, -40%) scale(0.2); opacity: 0; }
+  25% { transform: translate(-50%, -70%) scale(1.25); opacity: 1; }
+  100% { transform: translate(-50%, -95%) scale(1.55); opacity: 0; }
+}
+
+/* Apparition rigolote de Maman (« Oh oh, ce n'est pas correct ça ! ») */
+.garden-maman-cameo {
+  position: absolute;
+  left: 3%;
+  bottom: 2%;
+  width: 24%;
+  z-index: 57;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  cursor: pointer;
+  animation: gardenMamanSlideIn 0.42s cubic-bezier(0.2, 1.3, 0.35, 1) forwards;
+}
+
+@keyframes gardenMamanSlideIn {
+  0% { transform: translate3d(-45%, 25%, 0) scale(0.75); opacity: 0; }
+  100% { transform: translate3d(0, 0, 0) scale(1); opacity: 1; }
+}
+
 /* Respect strict de prefers-reduced-motion */
 @media (prefers-reduced-motion: reduce) {
   .garden-cloud-1,
@@ -488,6 +611,8 @@
   .garden-idle-sway,
   .garden-idle-bob,
   .garden-idle-breeze,
+  .garden-idle-helium,
+  .garden-balloon-bob,
   .garden-seed-wiggle,
   .garden-sparkle-pulse,
   .garden-telescope-glint,

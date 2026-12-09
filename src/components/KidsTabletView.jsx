@@ -39,7 +39,6 @@ export function KidsTabletView({
   onToggleMission,
   onRateRecipe,
   onAddCriticSticker,
-  onAwardAttitudeBadge,
   onUpdateGarden,
   onTriggerMascot,
   onOpenMascotGallery,
@@ -673,20 +672,25 @@ export function KidsTabletView({
               <MaisonZinzineGarden
                 gardenState={garden}
                 onUpdateGarden={onUpdateGarden}
+                driveFolderId={state.settings?.driveFolderId || ''}
               />
 
-              {/* 4 Badges d'Attitude (jamais sur la quantité mangée !) */}
+              {/* 4 Badges d'Attitude (lecture seule côté enfants — attribués uniquement par les parents !) */}
               <div>
-                <div style={{ fontWeight: 700, fontSize: '0.92rem', color: 'var(--primary)', marginBottom: 8 }}>
-                  🏅 Débloquer un Badge d’Attitude (+1 💧 pour le potager)
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
+                  <span style={{ fontWeight: 700, fontSize: '0.92rem', color: 'var(--primary)' }}>
+                    🏅 Nos Badges d’Attitude
+                  </span>
+                  <span className="pill" style={{ fontSize: '0.72rem', color: 'var(--muted)' }}>
+                    🔒 Attribués par Papa ou Maman (+1 💧)
+                  </span>
                 </div>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 8 }}>
                   {ATTITUDE_BADGES.map((b) => {
                     const count = (garden.badges || []).filter((x) => x.badgeId === b.id).length;
                     return (
-                      <button
+                      <div
                         key={b.id}
-                        type="button"
                         className="card-warm"
                         style={{
                           padding: '11px 12px',
@@ -694,22 +698,25 @@ export function KidsTabletView({
                           display: 'flex',
                           alignItems: 'center',
                           gap: 10,
-                          border: '1.5px solid var(--border)',
-                        }}
-                        onClick={() => {
-                          onAwardAttitudeBadge?.(b.id);
-                          onTriggerMascot?.('celebrate');
-                          speakMealFrench(`Bravo ! Badge ${b.title} ! Le potager a reçu une goutte d'eau !`);
+                          border: `1.5px solid ${count > 0 ? 'var(--brass)' : 'var(--border)'}`,
+                          opacity: count > 0 ? 1 : 0.78,
                         }}
                       >
                         <span style={{ fontSize: '1.8rem', lineHeight: 1 }}>{b.emoji}</span>
                         <div style={{ flex: 1 }}>
                           <div style={{ fontWeight: 700, fontSize: '0.9rem', color: 'var(--ink)' }}>
-                            {b.title} {count > 0 && <span style={{ color: 'var(--primary)' }}>×{count}</span>}
+                            {b.title}{' '}
+                            {count > 0 ? (
+                              <span className="pill pill-primary" style={{ fontSize: '0.72rem', padding: '1px 7px', marginLeft: 4 }}>
+                                ×{count}
+                              </span>
+                            ) : (
+                              <span style={{ fontSize: '0.72rem', color: 'var(--muted)', fontWeight: 500 }}>· À gagner</span>
+                            )}
                           </div>
                           <div style={{ fontSize: '0.74rem', color: 'var(--muted)', lineHeight: 1.3 }}>{b.desc}</div>
                         </div>
-                      </button>
+                      </div>
                     );
                   })}
                 </div>

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Check,
   Cloud,
@@ -10,6 +10,7 @@ import {
   Trash2,
   Upload,
   Users,
+  Volume2,
   X,
 } from 'lucide-react';
 import {
@@ -20,6 +21,12 @@ import {
   THEMES_META,
 } from '../data/initialState';
 import { testGeminiKey } from '../engine/aiAssistant';
+import {
+  getSavedTtsVoiceName,
+  listAvailableFrenchVoices,
+  setSavedTtsVoiceName,
+  speakFrench,
+} from '../engine/ttsEngine';
 import { normalizeKidsGarden } from '../data/gardenCatalog';
 import { driveAdapter } from '../storage/StorageAdapter';
 
@@ -52,7 +59,21 @@ export function SettingsModal({
   const [membersDraft, setMembersDraft] = useState(() => members.map((m) => ({ ...m })));
   const [busy, setBusy] = useState(false);
   const [testingKey, setTestingKey] = useState(false);
+  const [ttsVoices, setTtsVoices] = useState([]);
+  const [selectedVoice, setSelectedVoice] = useState(() => getSavedTtsVoiceName());
   const connected = driveAdapter.isConnected();
+
+  useEffect(() => {
+    let alive = true;
+    listAvailableFrenchVoices()
+      .then((list) => {
+        if (alive) setTtsVoices(list || []);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   const handleSaveProfile = () => {
     const cleaned = membersDraft.map((m, idx) => ({
@@ -478,6 +499,63 @@ export function SettingsModal({
               🗣️ Annonce vocale (enfants) : {settings.wheelVoice ? 'Oui' : 'Non'}
             </button>
           </div>
+
+          {/* Sélecteur de voix française naturelle (Android natif + navigateur) */}
+          <div
+            style={{
+              background: 'var(--surface-warm)',
+              border: '1px solid var(--border)',
+              borderRadius: 12,
+              padding: '10px 12px',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 6,
+            }}
+          >
+            <label className="field-label" htmlFor="set-tts-voice" style={{ margin: 0 }}>
+              🗣️ Voix française (lecture du menu, tirages &amp; Tour de Contrôle)
+            </label>
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+              <select
+                id="set-tts-voice"
+                className="select"
+                style={{ flex: 1, minWidth: 180 }}
+                value={selectedVoice}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setSelectedVoice(val);
+                  setSavedTtsVoiceName(val);
+                  onUpdateSettings({ ttsVoiceName: val });
+                }}
+              >
+                <option value="">✨ Automatique (meilleure voix HD disponible)</option>
+                {ttsVoices.map((v) => (
+                  <option key={v.name} value={v.name}>
+                    {v.label || v.name}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                className="btn btn-soft btn-sm"
+                onClick={() => {
+                  speakFrench(
+                    'Bonjour les petits chefs ! Ici la Tour de Contrôle, la voix française est prête !',
+                    { voiceName: selectedVoice, rate: 0.96, pitch: 1.04 }
+                  );
+                }}
+              >
+                <Volume2 size={14} />
+                <span>Tester</span>
+              </button>
+            </div>
+            <div style={{ fontSize: '0.72rem', color: 'var(--muted)' }}>
+              {ttsVoices.length > 0
+                ? `${ttsVoices.length} voix française${ttsVoices.length > 1 ? 's' : ''} détectée${ttsVoices.length > 1 ? 's' : ''} sur cet appareil.`
+                : 'Sur Android, les voix haute qualité Google « Services vocaux » sont sélectionnées automatiquement.'}
+            </div>
+          </div>
+
           <div className="grid-2">
             <div>
               <label className="field-label" htmlFor="set-retailer">Enseigne Drive par défaut</label>
@@ -521,7 +599,7 @@ export function SettingsModal({
                 <div>
                   <div className="field-label" style={{ margin: 0 }}>🏡 Maison Zinzine, Gouttes &amp; Badges</div>
                   <div style={{ fontSize: '0.78rem', color: 'var(--muted)', marginTop: 2 }}>
-                    <strong>💧 {g.waterDrops} goutte{g.waterDrops > 1 ? 's' : ''}</strong> · 🏅 {badgesCount} badge{badgesCount > 1 ? 's' : ''} · 📒 {albumCount} fiche{albumCount > 1 ? 's' : ''} · Noue {g.noueStage}/4
+                    <strong>💧 {g.waterDrops} goutte{g.waterDrops > 1 ? 's' : ''}</strong> · 🏅 {badgesCount} badge{badgesCount > 1 ? 's' : ''} · 🎈 {g.watchtowerBalloons || 0} mission{(g.watchtowerBalloons || 0) > 1 ? 's' : ''} · 📒 {albumCount} fiche{albumCount > 1 ? 's' : ''} · Noue {g.noueStage}/4
                   </div>
                 </div>
                 <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
@@ -551,6 +629,25 @@ export function SettingsModal({
                   >
                     0 💧
                   </button>
+                </div>
+              </div>
+
+              <div
+                style={{
+                  fontSize: '0.74rem',
+                  color: 'var(--muted)',
+                  background: 'var(--surface)',
+                  border: '1px solid var(--border)',
+                  borderRadius: 10,
+                  padding: '8px 10px',
+                  lineHeight: 1.45,
+                }}
+              >
+                <div>
+                  🗼 <strong>Missions Tour de Contrôle</strong> : modifiables sur Drive dans <code>Maison/missions_tour_de_controle.csv</code>
+                </div>
+                <div>
+                  🪩 <strong>Musiques Citrouille-Disco</strong> : déposez vos MP3/M4A sur Drive dans <code>Maison/musiques/</code> (ou import local sur l’appareil)
                 </div>
               </div>
 
@@ -625,7 +722,9 @@ export function SettingsModal({
                               waterDrops: 2,
                               noueStage: 0,
                               plots: [null, null, null, null, null],
-                              constructions: { toboggan: 0, tour: 0, brouette: 0 },
+                              constructions: { toboggan: 0, tour: 0, brouette: 0, plongeoir: 0 },
+                              watchtowerBalloons: 0,
+                              decorBalloons: [],
                               unlockedSkins: { roof: ['slate'], windows: ['classic'], shed: ['normal'] },
                               activeSkins: { roof: 'slate', windows: 'classic', shed: 'normal' },
                             };
@@ -639,7 +738,9 @@ export function SettingsModal({
                               waterDrops: 0,
                               noueStage: 0,
                               plots: [null, null, null, null, null],
-                              constructions: { toboggan: 0, tour: 0, brouette: 0 },
+                              constructions: { toboggan: 0, tour: 0, brouette: 0, plongeoir: 0 },
+                              watchtowerBalloons: 0,
+                              decorBalloons: [],
                               unlockedSkins: { roof: ['slate'], windows: ['classic'], shed: ['normal'] },
                               activeSkins: { roof: 'slate', windows: 'classic', shed: 'normal' },
                               badges: [],
@@ -783,7 +884,7 @@ export function SettingsModal({
             </div>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingTop: 6, borderTop: '1px solid var(--border)' }}>
-            <span>Version <strong>v1.1.4</strong> · Maison Zinzine vivante (boucle vidéo Niveau 0 + WebP), Remise à 0 Badges/Maison, Correctif Android 15 &amp; OAuth Chrome Custom Tab</span>
+            <span>Version <strong>v1.2.0</strong> · Tour de Contrôle QG 100 Missions + Ballons, Citrouille-Disco Boîte à Musique, Voix française native Android, Plongeoir Papa, Canon Peinture + Maman, Arbre-Cabane, Plante Ballons &amp; Manivelle Gashapon</span>
             <button
               type="button"
               className="btn btn-outline btn-xs"

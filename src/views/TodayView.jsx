@@ -916,27 +916,33 @@ export function TodayView({
             <MaisonZinzineGarden
               gardenState={garden}
               onUpdateGarden={onUpdateGarden}
+              driveFolderId={state.settings?.driveFolderId || ''}
               compact
               onOpenFullModal={() => setGardenModalOpen(true)}
             />
 
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-              {ATTITUDE_BADGES.map((b) => (
-                <button
-                  key={b.id}
-                  type="button"
-                  className="chip"
-                  style={{ fontSize: '0.76rem', padding: '5px 10px' }}
-                  title={b.desc}
-                  onClick={() => {
-                    onAwardAttitudeBadge(b.id);
-                    onTriggerMascot?.('celebrate');
-                  }}
-                >
-                  <span>{b.emoji} {b.title}</span>
-                  <span style={{ opacity: 0.7 }}>+1💧</span>
-                </button>
-              ))}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+              <div style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--muted)' }}>
+                🏅 Attribuer un Badge d’Attitude (réservé aux parents · +1 💧) :
+              </div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                {ATTITUDE_BADGES.map((b) => (
+                  <button
+                    key={b.id}
+                    type="button"
+                    className="chip"
+                    style={{ fontSize: '0.76rem', padding: '5px 10px' }}
+                    title={b.desc}
+                    onClick={() => {
+                      onAwardAttitudeBadge(b.id);
+                      onTriggerMascot?.('celebrate');
+                    }}
+                  >
+                    <span>{b.emoji} {b.title}</span>
+                    <span style={{ opacity: 0.7 }}>+1💧</span>
+                  </button>
+                ))}
+              </div>
             </div>
           </section>
         );
@@ -971,6 +977,7 @@ export function TodayView({
             <MaisonZinzineGarden
               gardenState={state.kidsGarden}
               onUpdateGarden={onUpdateGarden}
+              driveFolderId={state.settings?.driveFolderId || ''}
               isParentContext
             />
           </div>

@@ -722,6 +722,7 @@ export async function syncWithGoogleDrive(state, { cleanupDuplicates = false } =
     toboggan: latestGarden.constructions?.toboggan || 0,
     tour: latestGarden.constructions?.tour || 0,
     brouette: latestGarden.constructions?.brouette || 0,
+    plongeoir: latestGarden.constructions?.plongeoir || 0,
   };
   const mergedSkins = {
     roof: new Set(['slate', ...(latestGarden.unlockedSkins?.roof || [])]),
@@ -743,6 +744,7 @@ export async function syncWithGoogleDrive(state, { cleanupDuplicates = false } =
         mergedConstructions.toboggan = Math.max(mergedConstructions.toboggan, g.constructions.toboggan || 0);
         mergedConstructions.tour = Math.max(mergedConstructions.tour, g.constructions.tour || 0);
         mergedConstructions.brouette = Math.max(mergedConstructions.brouette, g.constructions.brouette || 0);
+        mergedConstructions.plongeoir = Math.max(mergedConstructions.plongeoir, g.constructions.plongeoir || 0);
       }
       (g.unlockedSkins?.roof || []).forEach((s) => mergedSkins.roof.add(s));
       (g.unlockedSkins?.windows || []).forEach((s) => mergedSkins.windows.add(s));
@@ -759,7 +761,12 @@ export async function syncWithGoogleDrive(state, { cleanupDuplicates = false } =
     ...latestGarden,
     waterDrops: typeof latestGarden.waterDrops === 'number' ? latestGarden.waterDrops : 2,
     noueStage: latestGarden.noueStage ?? mergedNoue,
-    constructions: latestGarden.constructions || mergedConstructions,
+    constructions: {
+      ...mergedConstructions,
+      ...(latestGarden.constructions || {}),
+    },
+    watchtowerBalloons: typeof latestGarden.watchtowerBalloons === 'number' ? latestGarden.watchtowerBalloons : 0,
+    decorBalloons: Array.isArray(latestGarden.decorBalloons) ? latestGarden.decorBalloons : [],
     unlockedSkins: {
       roof: Array.from(mergedSkins.roof),
       windows: Array.from(mergedSkins.windows),

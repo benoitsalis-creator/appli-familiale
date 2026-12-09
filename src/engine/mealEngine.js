@@ -1,5 +1,6 @@
 import { createEmptyRatings, FAMILY_MEMBERS, getFamilyMembers, WEEK_SLOTS_TEMPLATE } from '../data/initialState';
 import { DISCOVERY_CATALOG } from '../data/discoveryCatalog';
+import { speakFrench } from './ttsEngine';
 
 export function getCurrentSeason(date = new Date()) {
   const m = date.getMonth() + 1;
@@ -1026,16 +1027,6 @@ export function playWheelWinChime() {
   }
 }
 
-export function speakMealFrench(text) {
-  try {
-    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
-    window.speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(text);
-    u.lang = 'fr-FR';
-    u.rate = 0.96;
-    u.pitch = 1.08;
-    window.speechSynthesis.speak(u);
-  } catch {
-    // Ignore
-  }
+export function speakMealFrench(text, options = {}) {
+  speakFrench(text, options);
 }

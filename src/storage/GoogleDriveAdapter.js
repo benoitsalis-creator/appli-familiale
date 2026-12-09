@@ -343,6 +343,66 @@ export class GoogleDriveAdapter {
 
     return syncedCount;
   }
+
+  /**
+   * Lit le fichier `missions_tour_de_controle.csv` (ou un Google Sheet du même nom exporté en CSV)
+   * depuis le dossier privé Drive `Maison/`.
+   */
+  async readMissionsCsvFromFolder(folderId) {
+    if (!folderId || !this.isConnected()) return null;
+    const q = encodeURIComponent(
+      `'${folderId}' in parents and trashed=false and (name='missions_tour_de_controle.csv' or name='missions_tour_de_controle' or name='Missions Tour de Contrôle')`
+    );
+    const res = await this.driveFetch(
+      `https://www.googleapis.com/drive/v3/files?q=${q}&orderBy=modifiedTime desc&fields=files(id,name,mimeType)&supportsAllDrives=true&includeItemsFromAllDrives=true`
+    );
+    const files = (await res.json()).files || [];
+    if (files.length === 0) return null;
+    const f = files[0];
+    if (f.mimeType === 'application/vnd.google-apps.spreadsheet') {
+      const exp = await this.driveFetch(
+        `https://www.googleapis.com/drive/v3/files/${f.id}/export?mimeType=text/csv&supportsAllDrives=true`
+      );
+      return await exp.text();
+    }
+    const raw = await this.driveFetch(
+      `https://www.googleapis.com/drive/v3/files/${f.id}?alt=media&supportsAllDrives=true`
+    );
+    return await raw.text();
+  }
+
+  /**
+   * Liste les fichiers audio (.mp3, .m4a, .ogg, .wav, .aac, .webm) dans le sous-dossier `Maison/musiques/`.
+   */
+  async listAudioFilesInSubfolder(folderId, subfolderName = 'musiques') {
+    if (!folderId || !this.isConnected()) return [];
+    const folderQ = encodeURIComponent(
+      `name='${subfolderName}' and '${folderId}' in parents and mimeType='application/vnd.google-apps.folder' and trashed=false`
+    );
+    const fRes = await this.driveFetch(
+      `https://www.googleapis.com/drive/v3/files?q=${folderQ}&fields=files(id,name)&supportsAllDrives=true&includeItemsFromAllDrives=true`
+    );
+    const sub = ((await fRes.json()).files || [])[0];
+    if (!sub?.id) return [];
+
+    const filesQ = encodeURIComponent(`'${sub.id}' in parents and trashed=false`);
+    const listRes = await this.driveFetch(
+      `https://www.googleapis.com/drive/v3/files?q=${filesQ}&pageSize=50&fields=files(id,name,mimeType,size)&supportsAllDrives=true&includeItemsFromAllDrives=true`
+    );
+    const files = (await listRes.json()).files || [];
+    return files.filter(
+      (f) =>
+        /^audio\//i.test(f.mimeType || '') ||
+        /\.(mp3|m4a|ogg|wav|aac|webm)$/i.test(f.name || '')
+    );
+  }
+
+  async downloadBlobById(fileId) {
+    const res = await this.driveFetch(
+      `https://www.googleapis.com/drive/v3/files/${fileId}?alt=media&supportsAllDrives=true`
+    );
+    return await res.blob();
+  }
 }
 
 /**

@@ -24,6 +24,7 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(HomeWidgetPlugin.class);
         registerPlugin(NativeOAuthPlugin.class);
+        registerPlugin(NativeTtsPlugin.class);
         super.onCreate(savedInstanceState);
         applySafeAreaInsets();
         ensureMicPermission();

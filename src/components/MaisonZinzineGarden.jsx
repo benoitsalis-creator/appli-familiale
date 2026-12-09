@@ -1,5 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Maximize2, Minimize2, Settings, Sparkles, Volume2, VolumeX, X } from 'lucide-react';
+import {
+  Maximize2,
+  Minimize2,
+  Music,
+  Pause,
+  Play,
+  Settings,
+  SkipForward,
+  Sparkles,
+  Volume2,
+  VolumeX,
+  X,
+} from 'lucide-react';
 import {
   CONSTRUCTIONS_CATALOG,
   DEMO_ZINZINE_STATE,
@@ -13,6 +25,15 @@ import {
   PLANT_SPECIES,
 } from '../data/gardenCatalog';
 import { playGardenSound } from '../engine/gardenAudio';
+import { speakFrench } from '../engine/ttsEngine';
+import { getTrackBlobUrl, listLocalTracks } from '../storage/musicStore';
+import { DiscoMusicModal } from './DiscoMusicModal';
+import { WatchtowerMissionsModal } from './WatchtowerMissionsModal';
+import papaSneakImg from '../assets/mascot/papa_sneak.webp';
+import papaSuperheroImg from '../assets/mascot/papa_superhero.webp';
+import papaHandstandImg from '../assets/mascot/papa_handstand.webp';
+import papaDanceImg from '../assets/mascot/papa_dance.webp';
+import mamanFacepalmImg from '../assets/mascot/maman_facepalm.webp';
 import {
   ButterflySvg,
   DinoGarageOverlaySvg,
@@ -31,6 +52,58 @@ import {
   WatercolorCloudSvg,
   WaterRipplesSvg,
 } from './GardenSvgArt';
+
+const BALLOON_COLORS = ['#F07167', '#F4C95D', '#4EA8DE', '#80ED99', '#C77DFF', '#FF9F1C'];
+const PAINT_SPLAT_COLORS = ['#FF595E', '#FFCA3A', '#8AC926', '#1982C4', '#9B5DE5', '#FF6B9D'];
+const WATCHTOWER_BALLOON_ANCHORS = [
+  { dx: 70, dy: 4, dur: '3.2s' },
+  { dx: 74, dy: 2, dur: '3.7s' },
+  { dx: 79, dy: 3, dur: '3.4s' },
+  { dx: 84, dy: 5, dur: '4.0s' },
+  { dx: 67, dy: 9, dur: '3.5s' },
+  { dx: 87, dy: 10, dur: '3.9s' },
+  { dx: 72, dy: 8, dur: '3.1s' },
+  { dx: 82, dy: 8, dur: '3.6s' },
+  { dx: 65, dy: 14, dur: '4.1s' },
+  { dx: 89, dy: 15, dur: '3.3s' },
+  { dx: 76, dy: 1, dur: '3.8s' },
+  { dx: 86, dy: 2, dur: '3.4s' },
+  { dx: 68, dy: 2, dur: '3.7s' },
+  { dx: 81, dy: 12, dur: '3.5s' },
+];
+
+function HeliumBalloonSvg({ color = '#F07167', stringLen = 28 }) {
+  return (
+    <svg viewBox="0 0 36 68" style={{ width: '100%', height: 'auto', overflow: 'visible', display: 'block' }}>
+      <path
+        d={`M18 35 Q14 ${35 + stringLen * 0.4} 20 ${35 + stringLen * 0.72} T18 ${35 + stringLen}`}
+        fill="none"
+        stroke="rgba(75, 62, 52, 0.55)"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+      />
+      <ellipse cx="18" cy="18" rx="13" ry="15.5" fill={color} stroke="rgba(45, 36, 30, 0.25)" strokeWidth="1.2" />
+      <ellipse cx="13.5" cy="12" rx="3.4" ry="5.5" transform="rotate(-18 13.5 12)" fill="rgba(255,255,255,0.45)" />
+      <polygon points="15.5,33 20.5,33 18,36.5" fill={color} />
+    </svg>
+  );
+}
+
+function PaintSplatSvg({ color = '#FF595E' }) {
+  return (
+    <svg viewBox="0 0 80 80" style={{ width: '100%', height: '100%', display: 'block' }}>
+      <path
+        d="M39 14 C46 11 53 18 55 24 C62 21 70 28 65 36 C73 41 71 53 61 53 C63 62 53 69 45 63 C40 71 29 69 28 60 C19 63 12 54 18 46 C10 41 13 28 23 29 C21 20 31 12 39 14 Z"
+        fill={color}
+      />
+      <circle cx="14" cy="19" r="4.5" fill={color} />
+      <circle cx="68" cy="17" r="3.5" fill={color} />
+      <circle cx="67" cy="64" r="4" fill={color} />
+      <circle cx="24" cy="69" r="3" fill={color} />
+      <ellipse cx="33" cy="30" rx="5.5" ry="3.2" transform="rotate(-24 33 30)" fill="rgba(255,255,255,0.34)" />
+    </svg>
+  );
+}
 
 const WORKSHOP_TABS = [
   { id: 'noue', icon: '🌊', label: 'Noue' },
@@ -65,6 +138,7 @@ function StageStars({ current, total }) {
 export function MaisonZinzineGarden({
   gardenState,
   onUpdateGarden,
+  driveFolderId = '',
   backgroundMedia = GARDEN_BASE_VIDEO,
   compact = false,
   isParentContext = false,
@@ -93,6 +167,25 @@ export function MaisonZinzineGarden({
   const [dustCloud, setDustCloud] = useState(null);
   const [justUnlockedKey, setJustUnlockedKey] = useState(null);
 
+  // v1.2 — Tour de Contrôle QG Missions, Plongeon Papa, Canon Peinture + Maman, Déco Ballons & Boîte à Musique Disco
+  const [watchtowerOpen, setWatchtowerOpen] = useState(false);
+  const [discoModalOpen, setDiscoModalOpen] = useState(false);
+  const [balloonDecorMode, setBalloonDecorMode] = useState(false);
+  const [paintSplats, setPaintSplats] = useState([]);
+  const [mamanCameo, setMamanCameo] = useState(null);
+  const [papaDive, setPapaDive] = useState(null); // { key, phase: 'walk' | 'jump' | 'flip' | 'emerge' }
+  const [splashPlumeKey, setSplashPlumeKey] = useState(0);
+  const diveTimersRef = useRef([]);
+  const mamanLastSpokeRef = useRef(0);
+  const mamanHideTimerRef = useRef(null);
+
+  // Lecteur audio persistant pour la Citrouille-Discothèque
+  const audioRef = useRef(null);
+  const audioUrlRef = useRef(null);
+  const [musicTracks, setMusicTracks] = useState([]);
+  const [currentTrackId, setCurrentTrackId] = useState(null);
+  const [isMusicPlaying, setIsMusicPlaying] = useState(false);
+
   // Panneau parent (appui long 1,5s côté enfants, 1 tap côté parents)
   const [parentPanelOpen, setParentPanelOpen] = useState(false);
   const [holdProgress, setHoldProgress] = useState(0);
@@ -105,6 +198,11 @@ export function MaisonZinzineGarden({
   const isVideoBg = useMemo(
     () => !videoFailed && typeof backgroundMedia === 'string' && /\.(mp4|webm|ogg)(\?.*)?$/i.test(backgroundMedia),
     [backgroundMedia, videoFailed]
+  );
+
+  const hasBalloonPlantFull = useMemo(
+    () => garden.plots.some((p) => p && p.plantId === 'balloon_plant' && p.stage >= 3),
+    [garden.plots]
   );
 
   const hasAnyUnlock = useMemo(() => {
@@ -333,7 +431,235 @@ export function MaisonZinzineGarden({
     }, 50);
   };
 
-  useEffect(() => () => cancelHold(), [cancelHold]);
+  // --- v1.2 : Boîte à Musique Citrouille-Discothèque (audio local hors-ligne + Drive) ---
+  useEffect(() => {
+    if (compact) return undefined;
+    let alive = true;
+    listLocalTracks()
+      .then((list) => {
+        if (alive) setMusicTracks(list);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [compact]);
+
+  const stopMusicAndRevoke = useCallback(() => {
+    if (audioRef.current) {
+      audioRef.current.pause();
+      audioRef.current.removeAttribute('src');
+      audioRef.current.load();
+    }
+    if (audioUrlRef.current) {
+      URL.revokeObjectURL(audioUrlRef.current);
+      audioUrlRef.current = null;
+    }
+    setIsMusicPlaying(false);
+  }, []);
+
+  const handlePlayTrack = useCallback(async (track) => {
+    if (!track?.id) return;
+    try {
+      const url = await getTrackBlobUrl(track.id);
+      if (!url) return;
+      if (audioUrlRef.current) {
+        URL.revokeObjectURL(audioUrlRef.current);
+      }
+      audioUrlRef.current = url;
+      setCurrentTrackId(track.id);
+      if (audioRef.current) {
+        audioRef.current.src = url;
+        await audioRef.current.play();
+        setIsMusicPlaying(true);
+      }
+    } catch {
+      setIsMusicPlaying(false);
+    }
+  }, []);
+
+  const handleToggleMusicPlay = useCallback(async () => {
+    const el = audioRef.current;
+    if (!el) return;
+    if (isMusicPlaying) {
+      el.pause();
+      setIsMusicPlaying(false);
+    } else if (currentTrackId && el.src) {
+      try {
+        await el.play();
+        setIsMusicPlaying(true);
+      } catch {
+        setIsMusicPlaying(false);
+      }
+    } else if (musicTracks.length > 0) {
+      handlePlayTrack(musicTracks[0]);
+    }
+  }, [currentTrackId, handlePlayTrack, isMusicPlaying, musicTracks]);
+
+  const handleStepMusicTrack = useCallback(
+    (delta) => {
+      if (musicTracks.length === 0) return;
+      const idx = musicTracks.findIndex((t) => t.id === currentTrackId);
+      const nextIdx = idx < 0 ? 0 : (idx + delta + musicTracks.length) % musicTracks.length;
+      handlePlayTrack(musicTracks[nextIdx]);
+    },
+    [currentTrackId, handlePlayTrack, musicTracks]
+  );
+
+  // --- v1.2 : Chorégraphie Plongeon de Papa dans la Noue ---
+  const clearDiveTimers = useCallback(() => {
+    diveTimersRef.current.forEach((id) => clearTimeout(id));
+    diveTimersRef.current = [];
+  }, []);
+
+  const triggerPapaDive = useCallback(() => {
+    clearDiveTimers();
+    const key = Date.now();
+    playGardenSound('wheee', garden.muted);
+    setPapaDive({ key, phase: 'walk' });
+    showToast('🏊‍♂️ Attention, Papa prépare son grand plongeon !');
+
+    const t1 = setTimeout(() => setPapaDive({ key, phase: 'jump' }), 380);
+    const t2 = setTimeout(() => setPapaDive({ key, phase: 'flip' }), 780);
+    const t3 = setTimeout(() => {
+      playGardenSound('splash', garden.muted);
+      setSplashPlumeKey((k) => k + 1);
+      spawnParticles(65, 78, ['💦', '💧', '🫧', '✨'], 9);
+      showToast('💦 PLOUF ! Super plongeon de Papa !');
+    }, 1220);
+    const t4 = setTimeout(() => {
+      setPapaDive({ key, phase: 'emerge' });
+      playGardenSound('pouet', garden.muted);
+    }, 1520);
+    const t5 = setTimeout(() => {
+      setPapaDive(null);
+    }, 2550);
+    diveTimersRef.current = [t1, t2, t3, t4, t5];
+  }, [clearDiveTimers, garden.muted, showToast, spawnParticles]);
+
+  // --- v1.2 : Canon à Peinture + Réaction rigolote de Maman ---
+  const triggerPaintballShot = useCallback(
+    (slot, gagKey) => {
+      const targetZones = [
+        { x: 24 + Math.random() * 24, y: 20 + Math.random() * 28 }, // maison / toit
+        { x: 56 + Math.random() * 22, y: 24 + Math.random() * 24 }, // droite / tour
+        { x: 18 + Math.random() * 58, y: 54 + Math.random() * 14 }, // jardin
+      ];
+      const zone = targetZones[Math.floor(Math.random() * targetZones.length)];
+      const color = PAINT_SPLAT_COLORS[Math.floor(Math.random() * PAINT_SPLAT_COLORS.length)];
+      const splat = {
+        id: Date.now() + Math.random(),
+        x: Math.round(zone.x * 10) / 10,
+        y: Math.round(zone.y * 10) / 10,
+        color,
+        size: 7 + Math.round(Math.random() * 4),
+        rot: Math.round((Math.random() - 0.5) * 60),
+      };
+
+      setPaintSplats((prev) => [...prev.slice(-11), splat]);
+      triggerGag({
+        key: gagKey,
+        anim: 'paintball',
+        sound: 'pouet',
+        xPct: slot.left + slot.width / 2,
+        yPct: slot.top + 3,
+        symbols: ['🎨', '💥', '✨', '🌈'],
+        toast: 'SPLAT ! Peinture partout ! 🎨',
+      });
+
+      const cameoId = Date.now();
+      setMamanCameo({ id: cameoId, text: 'Oh oh, ce n’est pas correct ça !' });
+      if (mamanHideTimerRef.current) clearTimeout(mamanHideTimerRef.current);
+      mamanHideTimerRef.current = setTimeout(() => {
+        setMamanCameo(null);
+      }, 6500);
+
+      const now = Date.now();
+      if (!garden.muted && now - mamanLastSpokeRef.current > 2400) {
+        mamanLastSpokeRef.current = now;
+        speakFrench('Oh oh, ce n’est pas correct ça !', {
+          preferGender: 'female',
+          rate: 0.96,
+          pitch: 1.08,
+        });
+      }
+    },
+    [garden.muted, triggerGag]
+  );
+
+  const handleMamanWipeSplats = useCallback(() => {
+    if (mamanHideTimerRef.current) clearTimeout(mamanHideTimerRef.current);
+    setPaintSplats([]);
+    setMamanCameo(null);
+    playGardenSound('umbrella', garden.muted);
+    spawnParticles(45, 42, ['🧼', '✨', '🫧', '💛'], 10);
+    showToast('🧼 Tout propre ! Merci Maman ! ✨');
+  }, [garden.muted, showToast, spawnParticles]);
+
+  // --- v1.2 : Petits ballons hélium déco partout sur la scène ---
+  const handleStageAddBalloon = useCallback(
+    (e) => {
+      if (!balloonDecorMode) return;
+      const rect = e.currentTarget.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      const x = Math.max(5, Math.min(95, Math.round(((e.clientX - rect.left) / rect.width) * 1000) / 10));
+      const y = Math.max(5, Math.min(82, Math.round(((e.clientY - rect.top) / rect.height) * 1000) / 10));
+      const color = BALLOON_COLORS[Math.floor(Math.random() * BALLOON_COLORS.length)];
+      const newBalloon = { id: `bal-${Date.now()}-${Math.round(Math.random() * 999)}`, x, y, color };
+      commitGarden((g) => ({
+        ...g,
+        decorBalloons: [...(g.decorBalloons || []).slice(-17), newBalloon],
+      }));
+      playGardenSound('pouet', garden.muted);
+      spawnParticles(x, y, ['🎈', '✨'], 4);
+    },
+    [balloonDecorMode, commitGarden, garden.muted, spawnParticles]
+  );
+
+  const handleTapDecorBalloon = useCallback(
+    (bal, e) => {
+      e.stopPropagation();
+      if (balloonDecorMode) {
+        commitGarden((g) => ({
+          ...g,
+          decorBalloons: (g.decorBalloons || []).filter((b) => b.id !== bal.id),
+        }));
+        playGardenSound('couic', garden.muted);
+        spawnParticles(bal.x, bal.y, ['💥', '✨', '🎈'], 5);
+      } else {
+        playGardenSound('boing', garden.muted);
+        spawnParticles(bal.x, bal.y, ['🎈', '✨'], 4);
+        showToast('🎈 Boing ! Petit ballon hélium !');
+      }
+    },
+    [balloonDecorMode, commitGarden, garden.muted, showToast, spawnParticles]
+  );
+
+  // --- v1.2 : Mission Tour de Contrôle réussie -> +1 🎈 sur la Tour + +1 💧 ---
+  const handleCompleteWatchtowerMission = useCallback(() => {
+    if (!demoMode) {
+      onUpdateGarden?.((prev) => {
+        const g = normalizeKidsGarden(prev);
+        return {
+          ...g,
+          waterDrops: g.waterDrops + 1,
+          watchtowerBalloons: (g.watchtowerBalloons || 0) + 1,
+        };
+      });
+    }
+    spawnParticles(76, 16, ['🎈', '🎉', '⭐', '💧'], 10);
+    showToast('🎈 +1 ballon sur la Tour & +1 💧 !');
+  }, [demoMode, onUpdateGarden, showToast, spawnParticles]);
+
+  useEffect(
+    () => () => {
+      cancelHold();
+      clearDiveTimers();
+      if (mamanHideTimerRef.current) clearTimeout(mamanHideTimerRef.current);
+      stopMusicAndRevoke();
+    },
+    [cancelHold, clearDiveTimers, stopMusicAndRevoke]
+  );
 
   // Mode aperçu compact pour TodayView
   if (compact) {
@@ -392,6 +718,13 @@ export function MaisonZinzineGarden({
                 src="./assets/garden/brouette_bottes.webp"
                 alt=""
                 style={{ position: 'absolute', left: '25.5%', top: '54.5%', width: '13.5%', zIndex: 33, pointerEvents: 'none' }}
+              />
+            )}
+            {garden.constructions.plongeoir >= 1 && (
+              <img
+                src="./assets/garden/plongeoir_noue.webp"
+                alt=""
+                style={{ position: 'absolute', left: '42.5%', top: '70.5%', width: '14.5%', zIndex: 35, pointerEvents: 'none' }}
               />
             )}
             {garden.plots.map((plot, idx) => {
@@ -795,7 +1128,7 @@ export function MaisonZinzineGarden({
             </button>
           )}
 
-          {/* Tour de Contrôle des Petits Chefs (3 étapes) */}
+          {/* Tour de Contrôle des Petits Chefs (3 étapes -> Étape 3 ouvre le QG Missions !) */}
           {garden.constructions.tour >= 1 && (
             <button
               type="button"
@@ -809,15 +1142,28 @@ export function MaisonZinzineGarden({
               aria-label="Tour de Contrôle des Petits Chefs"
               onClick={() => {
                 setSoundRingKey((k) => k + 1);
-                triggerGag({
-                  key: 'tour',
-                  anim: 'watchtower',
-                  sound: 'alert',
-                  xPct: 76,
-                  yPct: 24,
-                  symbols: ['🔔', '🎉', '⭐', '🚩'],
-                  toast: 'Alerte goûter ! 🔔',
-                });
+                if (garden.constructions.tour >= 3) {
+                  setWatchtowerOpen(true);
+                  triggerGag({
+                    key: 'tour',
+                    anim: 'watchtower',
+                    sound: 'alert',
+                    xPct: 76,
+                    yPct: 24,
+                    symbols: ['🔔', '🎈', '⭐', '🚩'],
+                    toast: '🗼 Appel entrant au QG des Missions !',
+                  });
+                } else {
+                  triggerGag({
+                    key: 'tour',
+                    anim: 'watchtower',
+                    sound: 'alert',
+                    xPct: 76,
+                    yPct: 24,
+                    symbols: ['🔔', '🎉', '⭐', '🚩'],
+                    toast: 'Alerte chantier ! Termine la Tour pour le QG Missions ! 🔔',
+                  });
+                }
               }}
             >
               {garden.constructions.tour === 1 && <WatchtowerStage1StiltsSvg />}
@@ -832,6 +1178,42 @@ export function MaisonZinzineGarden({
           )}
           {soundRingKey > 0 && (
             <div key={soundRingKey} className="garden-sound-ring" style={{ left: '77%', top: '25%' }} />
+          )}
+
+          {/* Ballons hélium accrochés à la Tour de Contrôle (+1 par mission réussie !) */}
+          {garden.constructions.tour >= 3 && (garden.watchtowerBalloons || 0) > 0 && (
+            <>
+              {Array.from({ length: Math.min(garden.watchtowerBalloons, WATCHTOWER_BALLOON_ANCHORS.length) }).map(
+                (_, i) => {
+                  const anchor = WATCHTOWER_BALLOON_ANCHORS[i];
+                  const color = BALLOON_COLORS[i % BALLOON_COLORS.length];
+                  return (
+                    <button
+                      key={`wt-bal-${i}`}
+                      type="button"
+                      className="garden-layer-btn garden-balloon-bob"
+                      style={{
+                        left: `${anchor.dx}%`,
+                        top: `${anchor.dy}%`,
+                        width: '3.4%',
+                        zIndex: 34,
+                        '--bal-dur': anchor.dur,
+                      }}
+                      aria-label="Ballon de mission réussie"
+                      onClick={() => {
+                        playGardenSound('boing', garden.muted);
+                        spawnParticles(anchor.dx + 1.5, anchor.dy + 2, ['🎈', '⭐'], 4);
+                        showToast(
+                          `🎈 ${garden.watchtowerBalloons} mission${garden.watchtowerBalloons > 1 ? 's' : ''} réussie${garden.watchtowerBalloons > 1 ? 's' : ''} !`
+                        );
+                      }}
+                    >
+                      <HeliumBalloonSvg color={color} stringLen={30} />
+                    </button>
+                  );
+                }
+              )}
+            </>
           )}
 
           {/* Toboggan de la fenêtre droite (3 étapes) */}
@@ -900,6 +1282,61 @@ export function MaisonZinzineGarden({
             >
               <img src="./assets/garden/brouette_bottes.webp" alt="Brouette et bottes" />
             </button>
+          )}
+
+          {/* Plongeoir de la Noue (v1.2 : plongeon chorégraphié de Papa !) */}
+          {garden.constructions.plongeoir >= 1 && (
+            <button
+              type="button"
+              className={`garden-layer-btn ${activeGag.plongeoir ? 'garden-gag-bounce' : ''} ${justUnlockedKey === 'const_plongeoir' ? 'garden-unlock-pop' : ''}`}
+              style={{
+                left: `${CONSTRUCTIONS_CATALOG[3].slot.left}%`,
+                top: `${CONSTRUCTIONS_CATALOG[3].slot.top}%`,
+                width: `${CONSTRUCTIONS_CATALOG[3].slot.width}%`,
+                zIndex: CONSTRUCTIONS_CATALOG[3].slot.zIndex,
+              }}
+              aria-label="Plongeoir de la Noue"
+              onClick={triggerPapaDive}
+            >
+              <img src="./assets/garden/plongeoir_noue.webp" alt="Plongeoir de la Noue" />
+            </button>
+          )}
+
+          {/* Animation multi-étapes du plongeon de Papa dans la noue */}
+          {papaDive && papaDive.phase !== 'emerge' && (
+            <div key={papaDive.key} className="garden-papa-dive">
+              <img
+                src={
+                  papaDive.phase === 'walk'
+                    ? papaSneakImg
+                    : papaDive.phase === 'jump'
+                      ? papaSuperheroImg
+                      : papaHandstandImg
+                }
+                alt="Papa plonge dans la noue"
+                style={{ width: '100%', height: 'auto', display: 'block' }}
+              />
+            </div>
+          )}
+          {papaDive && papaDive.phase === 'emerge' && (
+            <div
+              style={{
+                position: 'absolute',
+                left: '61%',
+                top: '70%',
+                width: '10.5%',
+                zIndex: 50,
+                pointerEvents: 'none',
+                animation: 'gardenUnlockSpring 0.5s ease',
+              }}
+            >
+              <img src={papaDanceImg} alt="Papa rigole dans l’eau" style={{ width: '100%', height: 'auto', display: 'block' }} />
+            </div>
+          )}
+          {splashPlumeKey > 0 && (
+            <div key={splashPlumeKey} className="garden-splash-plume" style={{ fontSize: '2.5rem' }}>
+              💦
+            </div>
           )}
 
           {/* Canard jaune à bulles (Noue étape 2+) */}
@@ -992,6 +1429,8 @@ export function MaisonZinzineGarden({
             const gagKey = `plot_${idx}`;
             const gagAnim = activeGag[gagKey];
             const isFull = plot.stage >= 3;
+            const isBalloonPlant = sp.id === 'balloon_plant' && isFull;
+            const isDiscoPlayingHere = sp.id === 'disco_pumpkin' && isFull && isMusicPlaying;
             const particleMap = {
               carrot_rocket: ['💨', '🚀', '⭐', '🔥'],
               trumpet_mushroom: ['🎵', '🎶', '🎼', '✨'],
@@ -999,22 +1438,50 @@ export function MaisonZinzineGarden({
               spring_fern: ['🌀', '✨', '🌿'],
               spaghetti_tree: ['🍝', '🍅', '🌿', '💃'],
               disco_pumpkin: ['🪩', '✨', '🌈', '🎵', '⭐'],
+              balloon_plant: ['🎈', '☁️', '✨', '🌈'],
+              treehouse_tree: ['🌳', '🏠', '🐦', '✨'],
+              paintball_cannon: ['🎨', '💥', '✨', '🌈'],
             };
 
             return (
               <button
                 key={slot.id}
                 type="button"
-                className={`garden-layer-btn ${isFull ? 'garden-idle-sway' : ''} ${gagAnim ? `garden-gag-${gagAnim}` : ''} ${justUnlockedKey === gagKey ? 'garden-unlock-pop' : ''}`}
+                className={`garden-layer-btn ${
+                  isFull
+                    ? isBalloonPlant
+                      ? 'garden-idle-helium'
+                      : 'garden-idle-sway'
+                    : ''
+                } ${isDiscoPlayingHere ? 'garden-disco-playing' : ''} ${
+                  gagAnim ? `garden-gag-${gagAnim}` : ''
+                } ${justUnlockedKey === gagKey ? 'garden-unlock-pop' : ''}`}
                 style={{
                   left: `${slot.left}%`,
-                  top: `${isFull ? slot.top : slot.top + 8}%`,
+                  top: `${isFull ? (isBalloonPlant ? slot.top - 5 : slot.top) : slot.top + 8}%`,
                   width: `${isFull ? slot.width : slot.width * 0.78}%`,
                   zIndex: slot.zIndex,
                   '--idle-dur': sp.idleDuration,
                 }}
                 aria-label={sp.name}
-                onClick={() =>
+                onClick={() => {
+                  if (isFull && sp.id === 'disco_pumpkin') {
+                    triggerGag({
+                      key: gagKey,
+                      anim: 'rainbow',
+                      sound: 'disco',
+                      xPct: slot.left + slot.width / 2,
+                      yPct: slot.top + 4,
+                      symbols: particleMap.disco_pumpkin,
+                      toast: '🪩 Ouverture de la Boîte à Musique !',
+                    });
+                    setDiscoModalOpen(true);
+                    return;
+                  }
+                  if (isFull && sp.id === 'paintball_cannon') {
+                    triggerPaintballShot(slot, gagKey);
+                    return;
+                  }
                   triggerGag({
                     key: gagKey,
                     anim: isFull ? sp.tapAnimation : 'wiggle',
@@ -1023,15 +1490,103 @@ export function MaisonZinzineGarden({
                     yPct: slot.top + 4,
                     symbols: isFull ? (particleMap[sp.id] || ['✨', '⭐']) : ['🌱', '✨'],
                     toast: isFull ? sp.gagBubble : `${sp.icon} ${sp.stages[plot.stage - 1].label} !`,
-                  })
-                }
+                  });
+                }}
               >
                 {plot.stage === 1 && <SeedMoundSvg tint={sp.tint} />}
                 {plot.stage === 2 && <ShySproutSvg tint={sp.tint} />}
                 {plot.stage >= 3 && <img src={sp.asset} alt={sp.name} />}
+                {isDiscoPlayingHere && (
+                  <span
+                    style={{
+                      position: 'absolute',
+                      top: '-10%',
+                      right: '-6%',
+                      fontSize: '1.1rem',
+                      pointerEvents: 'none',
+                    }}
+                  >
+                    🎵
+                  </span>
+                )}
               </button>
             );
           })}
+
+          {/* Taches de peinture laissées par le Canon à Peinture */}
+          {paintSplats.map((splat) => (
+            <div
+              key={splat.id}
+              className="garden-paint-splat"
+              style={{
+                left: `${splat.x}%`,
+                top: `${splat.y}%`,
+                width: `${splat.size}%`,
+                aspectRatio: '1',
+                '--splat-rot': `${splat.rot}deg`,
+              }}
+            >
+              <PaintSplatSvg color={splat.color} />
+            </div>
+          ))}
+
+          {/* Petits ballons hélium décoratifs placés librement par les enfants */}
+          {(garden.decorBalloons || []).map((bal, idx) => (
+            <button
+              key={bal.id}
+              type="button"
+              className="garden-layer-btn garden-balloon-bob"
+              style={{
+                left: `${bal.x - 1.9}%`,
+                top: `${bal.y - 3}%`,
+                width: '3.8%',
+                zIndex: 47,
+                '--bal-dur': `${3.2 + (idx % 4) * 0.3}s`,
+              }}
+              aria-label="Petit ballon hélium"
+              onClick={(e) => handleTapDecorBalloon(bal, e)}
+            >
+              <HeliumBalloonSvg color={bal.color} stringLen={24} />
+            </button>
+          ))}
+
+          {/* Mode pose de ballons : intercepte les clics sur toute la scène */}
+          {balloonDecorMode && (
+            <div
+              onClick={handleStageAddBalloon}
+              role="button"
+              tabIndex={0}
+              aria-label="Toucher pour poser un ballon"
+              style={{
+                position: 'absolute',
+                inset: 0,
+                zIndex: 52,
+                cursor: 'crosshair',
+                background: 'rgba(255, 245, 224, 0.08)',
+              }}
+            >
+              <div
+                style={{
+                  position: 'absolute',
+                  bottom: 10,
+                  left: '50%',
+                  transform: 'translateX(-50%)',
+                  background: 'rgba(250, 247, 242, 0.96)',
+                  border: '2px solid var(--accent)',
+                  color: 'var(--primary)',
+                  padding: '6px 14px',
+                  borderRadius: 999,
+                  fontWeight: 800,
+                  fontSize: '0.8rem',
+                  whiteSpace: 'nowrap',
+                  boxShadow: 'var(--shadow-md)',
+                  pointerEvents: 'none',
+                }}
+              >
+                🎈 Touche partout pour coller des petits ballons !
+              </div>
+            </div>
+          )}
 
           {/* z-50 : Couche atmosphérique permanente (nuages CSS en mode image fixe + papillons vivants) */}
           <div className="garden-bg-media" style={{ zIndex: 48, pointerEvents: 'none' }}>
@@ -1061,6 +1616,42 @@ export function MaisonZinzineGarden({
               </>
             )}
           </div>
+
+          {/* Réaction rigolote de Maman suite aux taches de peinture (tap -> nettoie tout !) */}
+          {mamanCameo && (
+            <button
+              key={mamanCameo.id}
+              type="button"
+              className="garden-maman-cameo"
+              style={{ background: 'none', border: 'none', padding: 0, textAlign: 'left' }}
+              onClick={handleMamanWipeSplats}
+              aria-label="Maman nettoie la peinture"
+            >
+              <div
+                style={{
+                  background: 'rgba(250, 247, 242, 0.98)',
+                  border: '2px solid var(--terracotta)',
+                  borderRadius: 14,
+                  padding: '6px 10px',
+                  fontSize: '0.76rem',
+                  fontWeight: 800,
+                  color: 'var(--ink)',
+                  boxShadow: 'var(--shadow-md)',
+                  lineHeight: 1.25,
+                }}
+              >
+                « {mamanCameo.text} »
+                <div style={{ fontSize: '0.66rem', color: 'var(--primary)', marginTop: 2 }}>
+                  🧼 Touche Maman pour nettoyer !
+                </div>
+              </div>
+              <img
+                src={mamanFacepalmImg}
+                alt="Maman étonnée"
+                style={{ width: '58%', height: 'auto', display: 'block' }}
+              />
+            </button>
+          )}
 
           {/* Particules & Nuage de déblocage & Bulle de gag */}
           {particles.map((p) => (
@@ -1094,13 +1685,84 @@ export function MaisonZinzineGarden({
         </div>
       </div>
 
-      {/* Bouton principal XXL « Atelier Magique » (pulse dès que des gouttes peuvent débloquer quelque chose) */}
-      <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+      {/* Lecteur audio HTML5 caché pour la Citrouille-Discothèque */}
+      <audio
+        ref={audioRef}
+        onEnded={() => handleStepMusicTrack(1)}
+        onPause={() => setIsMusicPlaying(false)}
+        onPlay={() => setIsMusicPlaying(true)}
+        style={{ display: 'none' }}
+      />
+
+      {/* Mini barre lecteur flottante quand la Boîte à Musique Disco joue */}
+      {currentTrackId && (() => {
+        const playingTrack = musicTracks.find((t) => t.id === currentTrackId);
+        if (!playingTrack) return null;
+        return (
+          <div
+            className="card-warm"
+            style={{
+              padding: '8px 12px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 8,
+              borderColor: 'var(--brass)',
+            }}
+          >
+            <button
+              type="button"
+              onClick={() => setDiscoModalOpen(true)}
+              style={{
+                background: 'none',
+                border: 'none',
+                padding: 0,
+                display: 'flex',
+                alignItems: 'center',
+                gap: 8,
+                flex: 1,
+                minWidth: 0,
+                textAlign: 'left',
+                cursor: 'pointer',
+              }}
+            >
+              <span style={{ fontSize: '1.35rem' }}>{playingTrack.emoji || '🪩'}</span>
+              <span
+                style={{
+                  fontWeight: 800,
+                  fontSize: '0.86rem',
+                  color: 'var(--primary)',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                {playingTrack.title}
+              </span>
+            </button>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+              <button type="button" className="icon-btn" onClick={handleToggleMusicPlay} aria-label={isMusicPlaying ? 'Pause' : 'Lire'}>
+                {isMusicPlaying ? <Pause size={16} /> : <Play size={16} />}
+              </button>
+              <button type="button" className="icon-btn" onClick={() => handleStepMusicTrack(1)} aria-label="Piste suivante">
+                <SkipForward size={16} />
+              </button>
+              <button type="button" className="icon-btn" onClick={() => setDiscoModalOpen(true)} aria-label="Ouvrir la Boîte à Musique">
+                <Music size={16} />
+              </button>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* Bouton principal XXL « Atelier Magique » + raccourcis contextuels (Déco Ballons / Nettoyer peinture) */}
+      <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
         <button
           type="button"
           className={`btn btn-accent ${canAffordSomething ? 'garden-magic-btn-pulse' : ''}`}
-          style={{ flex: 1, padding: '14px 18px', fontSize: '1.08rem', borderRadius: 16, minWidth: 210 }}
+          style={{ flex: 1, padding: '14px 18px', fontSize: '1.08rem', borderRadius: 16, minWidth: 200 }}
           onClick={() => {
+            setBalloonDecorMode(false);
             setSelectedPlotIdx(null);
             setWorkshopOpen(true);
           }}
@@ -1108,6 +1770,28 @@ export function MaisonZinzineGarden({
           <Sparkles size={20} />
           <span>🪄 Atelier Magique {canAffordSomething ? '· Prêt !' : ''}</span>
         </button>
+
+        {hasBalloonPlantFull && (
+          <button
+            type="button"
+            className={`btn ${balloonDecorMode ? 'btn-primary' : 'btn-outline'}`}
+            style={{ padding: '13px 14px', borderRadius: 16, fontSize: '0.92rem' }}
+            onClick={() => setBalloonDecorMode((v) => !v)}
+          >
+            🎈 {balloonDecorMode ? 'Terminer Ballons ✓' : 'Poser des ballons'}
+          </button>
+        )}
+
+        {paintSplats.length > 0 && !mamanCameo && (
+          <button
+            type="button"
+            className="btn btn-outline btn-sm"
+            style={{ borderRadius: 14 }}
+            onClick={handleMamanWipeSplats}
+          >
+            🧼 Nettoyer peinture
+          </button>
+        )}
       </div>
 
       {/* TIROIR DE CONSTRUCTION (Bottom Sheet XXL adapté aux petits doigts) */}
@@ -1549,7 +2233,9 @@ export function MaisonZinzineGarden({
                               waterDrops: 2,
                               noueStage: 0,
                               plots: [null, null, null, null, null],
-                              constructions: { toboggan: 0, tour: 0, brouette: 0 },
+                              constructions: { toboggan: 0, tour: 0, brouette: 0, plongeoir: 0 },
+                              watchtowerBalloons: 0,
+                              decorBalloons: [],
                               unlockedSkins: { roof: ['slate'], windows: ['classic'], shed: ['normal'] },
                               activeSkins: { roof: 'slate', windows: 'classic', shed: 'normal' },
                               harvests: (g.harvests || 0) + 1,
@@ -1563,7 +2249,9 @@ export function MaisonZinzineGarden({
                               waterDrops: 0,
                               noueStage: 0,
                               plots: [null, null, null, null, null],
-                              constructions: { toboggan: 0, tour: 0, brouette: 0 },
+                              constructions: { toboggan: 0, tour: 0, brouette: 0, plongeoir: 0 },
+                              watchtowerBalloons: 0,
+                              decorBalloons: [],
                               unlockedSkins: { roof: ['slate'], windows: ['classic'], shed: ['normal'] },
                               activeSkins: { roof: 'slate', windows: 'classic', shed: 'normal' },
                               badges: [],
@@ -1573,6 +2261,9 @@ export function MaisonZinzineGarden({
                             };
                           });
                         }
+                        setPaintSplats([]);
+                        setMamanCameo(null);
+                        setBalloonDecorMode(false);
                         setDemoMode(false);
                         setConfirmReset(false);
                         setParentPanelOpen(false);
@@ -1586,6 +2277,33 @@ export function MaisonZinzineGarden({
             </div>
           </div>
         </div>
+      )}
+
+      {/* MODALE TOUR DE CONTRÔLE : QG DES 100 MISSIONS (PAT' PATROUILLE) */}
+      {watchtowerOpen && (
+        <WatchtowerMissionsModal
+          driveFolderId={driveFolderId}
+          balloonCount={garden.watchtowerBalloons || 0}
+          muted={garden.muted}
+          onCompleteMission={handleCompleteWatchtowerMission}
+          onClose={() => setWatchtowerOpen(false)}
+        />
+      )}
+
+      {/* MODALE CITROUILLE-DISCOTHÈQUE : BOÎTE À MUSIQUE ENFANTS (SANS PUB, HORS-LIGNE + DRIVE) */}
+      {discoModalOpen && (
+        <DiscoMusicModal
+          driveFolderId={driveFolderId}
+          isParentContext={isParentContext}
+          currentTrackId={currentTrackId}
+          isPlaying={isMusicPlaying}
+          onPlayTrack={handlePlayTrack}
+          onTogglePlay={handleToggleMusicPlay}
+          onPrevTrack={() => handleStepMusicTrack(-1)}
+          onNextTrack={() => handleStepMusicTrack(1)}
+          onTracksChanged={(list) => setMusicTracks(list)}
+          onClose={() => setDiscoModalOpen(false)}
+        />
       )}
     </div>
   );

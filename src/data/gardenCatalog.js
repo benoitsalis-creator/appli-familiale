@@ -160,11 +160,59 @@ export const PLANT_SPECIES = [
     tapAnimation: 'rainbow',
     tapSound: 'disco',
     idleDuration: '4.4s',
-    gagBubble: 'Soirée Disco ! 🪩✨',
+    gagBubble: 'Boîte à Musique Disco ! 🪩🎵',
     stages: [
       { stage: 1, cost: 1, label: 'Graine à paillettes', funDescription: 'Ça brille déjà dans la terre !' },
       { stage: 2, cost: 1, label: 'Courge brillante', funDescription: 'Elle prépare ses facettes arc-en-ciel !' },
-      { stage: 3, cost: 2, label: 'Citrouille-Disco !', funDescription: 'Touche-la pour lancer la musique et les lumières !' },
+      { stage: 3, cost: 2, label: 'Citrouille-Disco !', funDescription: 'Touche-la pour ouvrir la Boîte à Musique des enfants !' },
+    ],
+  },
+  {
+    id: 'balloon_plant',
+    name: 'Plante à Ballons',
+    icon: '🎈',
+    tint: '#F07167',
+    asset: './assets/garden/plante_ballons.webp',
+    tapAnimation: 'float',
+    tapSound: 'umbrella',
+    idleDuration: '3.8s',
+    gagBubble: 'Youpi, ça vole à l’hélium ! 🎈',
+    stages: [
+      { stage: 1, cost: 1, label: 'Graine légère', funDescription: 'Une petite graine qui a envie de s’envoler !' },
+      { stage: 2, cost: 1, label: 'Lianes gonflées', funDescription: 'Les premières petites bulles colorées poussent !' },
+      { stage: 3, cost: 2, label: 'Plante à Ballons Hélium !', funDescription: 'Elle monte dans le ciel et débloque les ballons déco partout !' },
+    ],
+  },
+  {
+    id: 'treehouse_tree',
+    name: 'Arbre-Cabane',
+    icon: '🌳',
+    tint: '#568C48',
+    asset: './assets/garden/arbre_cabane.webp',
+    tapAnimation: 'bounce',
+    tapSound: 'xylophone',
+    idleDuration: '5.8s',
+    gagBubble: 'Coucou depuis la cabane ! 🌳🏠',
+    stages: [
+      { stage: 1, cost: 1, label: 'Gland magique', funDescription: 'Un petit gland bien caché dans la terre.' },
+      { stage: 2, cost: 1, label: 'Jeune chêne', funDescription: 'Ses branches s’étirent pour accueillir une cabane !' },
+      { stage: 3, cost: 2, label: 'Arbre-Cabane !', funDescription: 'Une vraie cabane perchée avec son échelle de corde !' },
+    ],
+  },
+  {
+    id: 'paintball_cannon',
+    name: 'Canon à Peinture',
+    icon: '🎨',
+    tint: '#E07A5F',
+    asset: './assets/garden/canon_peinture.webp',
+    tapAnimation: 'paintball',
+    tapSound: 'pouet',
+    idleDuration: '4.6s',
+    gagBubble: 'SPLAT ! Peinture partout ! 🎨',
+    stages: [
+      { stage: 1, cost: 1, label: 'Graine tachée', funDescription: 'Elle a déjà de la peinture plein les feuilles !' },
+      { stage: 2, cost: 1, label: 'Fleur-trompette', funDescription: 'Des billes multicolores se préparent…' },
+      { stage: 3, cost: 2, label: 'Canon à Peinture !', funDescription: 'Touche-le pour tirer des taches colorées (attention à Maman !)' },
     ],
   },
 ];
@@ -197,16 +245,16 @@ export const CONSTRUCTIONS_CATALOG = [
     slot: { left: 65, top: 11.5, width: 24.5, zIndex: 31 },
     tapAnimation: 'watchtower',
     tapSound: 'alert',
-    gagBubble: 'Alerte goûter ! 🔔',
+    gagBubble: 'Alerte Mission ! 🔔',
     stages: [
       { stage: 1, cost: 2, label: 'Pilotis & Chantier', funDescription: 'Les grands pilotis en bois sont posés !' },
       { stage: 2, cost: 3, label: 'Cabane Vigie', funDescription: 'La cabane perchée et sa longue-vue !' },
       {
         stage: 3,
         cost: 5,
-        label: 'Tour Complète !',
+        label: 'Tour Complète (QG Missions) !',
         asset: './assets/garden/tour_controle.webp',
-        funDescription: 'Deux toboggans, longue-vue et cloche d’alerte goûter !',
+        funDescription: 'Ouvre le QG des 100 Missions Pat’ Patrouille + ballons hélium !',
       },
     ],
   },
@@ -232,6 +280,24 @@ export const CONSTRUCTIONS_CATALOG = [
         label: 'Guirlandes de Fête',
         asset: './assets/garden/brouette_bottes.webp',
         funDescription: 'Des fanions colorés et pots fleuris qui dansent au vent !',
+      },
+    ],
+  },
+  {
+    id: 'plongeoir',
+    name: 'Plongeoir de la Noue',
+    icon: '🏊',
+    slot: { left: 42.5, top: 70.5, width: 14.5, zIndex: 35 },
+    tapAnimation: 'dive',
+    tapSound: 'splash',
+    gagBubble: 'PLOUF ! Super plongeon de Papa ! 💦',
+    stages: [
+      {
+        stage: 1,
+        cost: 2,
+        label: 'Plongeoir en bois',
+        asset: './assets/garden/plongeoir_noue.webp',
+        funDescription: 'Touche le plongeoir pour voir Papa faire un grand plongeon dans la noue !',
       },
     ],
   },
@@ -339,7 +405,9 @@ export const HOUSE_SKINS_CATALOG = {
 export const DEFAULT_ZINZINE_STATE = {
   noueStage: 0,
   plots: [null, null, null, null, null],
-  constructions: { toboggan: 0, tour: 0, brouette: 0 },
+  constructions: { toboggan: 0, tour: 0, brouette: 0, plongeoir: 0 },
+  watchtowerBalloons: 0,
+  decorBalloons: [],
   unlockedSkins: {
     roof: ['slate'],
     windows: ['classic'],
@@ -356,13 +424,19 @@ export const DEFAULT_ZINZINE_STATE = {
 export const DEMO_ZINZINE_STATE = {
   noueStage: 4,
   plots: [
-    { plantId: 'spring_fern', stage: 3 },
-    { plantId: 'trumpet_mushroom', stage: 3 },
+    { plantId: 'balloon_plant', stage: 3 },
+    { plantId: 'paintball_cannon', stage: 3 },
     { plantId: 'carrot_rocket', stage: 3 },
     { plantId: 'disco_pumpkin', stage: 3 },
-    { plantId: 'broccoli_umbrella', stage: 3 },
+    { plantId: 'treehouse_tree', stage: 3 },
   ],
-  constructions: { toboggan: 3, tour: 3, brouette: 2 },
+  constructions: { toboggan: 3, tour: 3, brouette: 2, plongeoir: 1 },
+  watchtowerBalloons: 5,
+  decorBalloons: [
+    { id: 'demo-b1', x: 18, y: 14, color: '#F07167' },
+    { id: 'demo-b2', x: 56, y: 12, color: '#F4C95D' },
+    { id: 'demo-b3', x: 88, y: 16, color: '#4EA8DE' },
+  ],
   unlockedSkins: {
     roof: ['slate', 'candy', 'waffle'],
     windows: ['classic', 'gingerbread', 'porthole'],
@@ -377,7 +451,7 @@ export const DEMO_ZINZINE_STATE = {
 };
 
 /**
- * Normalise state.kidsGarden tout en préservant 100 % des anciennes données v1.0
+ * Normalise state.kidsGarden tout en préservant 100 % des anciennes données v1.0/v1.1
  * (waterDrops, album, badges, harvests).
  */
 export function normalizeKidsGarden(raw) {
@@ -409,6 +483,8 @@ export function normalizeKidsGarden(raw) {
     noueStage: typeof g.noueStage === 'number' ? Math.max(0, Math.min(4, g.noueStage)) : 0,
     plots,
     constructions,
+    watchtowerBalloons: typeof g.watchtowerBalloons === 'number' ? Math.max(0, g.watchtowerBalloons) : 0,
+    decorBalloons: Array.isArray(g.decorBalloons) ? g.decorBalloons : [],
     unlockedSkins,
     activeSkins,
     muted: Boolean(g.muted),
